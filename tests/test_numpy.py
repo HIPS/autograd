@@ -63,6 +63,27 @@ def test_dot_with_floats():
 #     check_grads(fun)(vect2, vect3)
 
 
+@pytest.mark.parametrize(
+    "contract",
+    [lambda x, y: np.einsum("ij,ij->", x, y), lambda x, y: np.einsum(x, [0, 1], y, [0, 1], [])],
+)
+def test_einsum_broadcast_contracted_axes(contract):
+    x = np.array([[1.0], [2.0]])
+    y = np.array([[3.0, 4.0, 5.0]])
+    assert np.array_equal(grad(contract, 0)(x, y), [[12.0], [12.0]])
+    assert np.array_equal(grad(contract, 1)(x, y), [[3.0, 3.0, 3.0]])
+
+
+def test_einsum_trailing_ellipsis_broadcast():
+    x = np.arange(1.0, 7.0).reshape(3, 1, 2)
+    y = np.array([[2.0, 3.0]])
+
+    def contract(y):
+        return np.sum(np.einsum(x, [0, Ellipsis], y, [0, Ellipsis], [Ellipsis]))
+
+    assert np.array_equal(grad(contract)(y), [[9.0, 12.0]])
+
+
 def test_outer():
     def fun(x, y):
         return np.outer(x, y)
