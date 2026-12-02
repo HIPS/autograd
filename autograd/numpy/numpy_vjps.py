@@ -462,6 +462,34 @@ def grad_np_mean(ans, x, axis=None, keepdims=False, **kwargs):
 defvjp(anp._primitive_mean, grad_np_mean)
 
 
+def nanmean_selection(x, axis, keepdims, where):
+    included = anp.logical_and(where, anp.logical_not(anp.isnan(x)))
+    count = anp.sum(included, axis=axis, keepdims=keepdims)
+    # An empty slice has no contributing inputs.
+    return included, anp.maximum(count, 1)
+
+
+def grad_np_nanmean(ans, x, axis=None, dtype=None, out=None, keepdims=False, *, where=True):
+    shape, input_dtype = anp.shape(x), anp.result_type(x)
+    included, count = nanmean_selection(x, axis, True, where)
+    real_accumulator = dtype is not None and not onp.issubdtype(dtype, onp.complexfloating)
+
+    def vjp(g):
+        # A complex out buffer can still hold a purely real average.
+        if real_accumulator:
+            g = anp.real(g)
+        repeated, _ = repeat_to_match_shape(g, shape, input_dtype, axis, keepdims)
+        gradient = match_complex(x, anp.where(included, repeated / count, 0))
+        if onp.issubdtype(input_dtype, onp.inexact):
+            return anp.array(gradient, dtype=input_dtype)
+        return gradient
+
+    return vjp
+
+
+defvjp(anp._primitive_nanmean, grad_np_nanmean)
+
+
 def grad_np_prod(ans, x, axis=None, keepdims=False, **kwargs):  # TODO: Support tuples of axes.
     shape, dtype = anp.shape(x), anp.result_type(x)
 

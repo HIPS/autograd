@@ -1,11 +1,12 @@
 import warnings
 
+import numpy as onp
 import pytest
 from numpy_utils import combo_check
 
 import autograd.numpy as np
 import autograd.numpy.random as npr
-from autograd import grad
+from autograd import grad, make_jvp, make_vjp
 from autograd.test_util import check_grads
 
 npr.seed(1)
@@ -296,6 +297,114 @@ def test_mean_3():
 
     mat = npr.randn(10, 11)
     check_grads(fun)(mat)
+
+
+@pytest.mark.parametrize("axis", [None, 0, -1, (0, 1)])
+@pytest.mark.parametrize("keepdims", [False, True])
+def test_nanmean_gradients(axis, keepdims):
+    x = onp.array([[1.2, onp.nan, 3.4], [5.6, 7.8, 9.0]])
+    where = onp.array([[True, True, False], [True, True, True]])
+    selected = onp.array([[True, False, False], [True, True, True]])
+    direction = onp.arange(1, 7).reshape(x.shape).astype(float)
+    counts = selected.sum(axis=axis, keepdims=True)
+
+    def fun(value):
+        return np.nanmean(value, axis=axis, keepdims=keepdims, where=where)
+
+    pullback, mean = make_vjp(fun)(x)
+    onp.testing.assert_allclose(mean, onp.nanmean(x, axis=axis, keepdims=keepdims, where=where))
+    onp.testing.assert_allclose(pullback(onp.ones_like(mean)), selected / counts)
+
+    _, tangent = make_jvp(fun)(x)(direction)
+    numerical = (fun(x + 1e-5 * direction) - fun(x - 1e-5 * direction)) / 2e-5
+    onp.testing.assert_allclose(tangent, numerical, rtol=1e-8)
+
+
+@pytest.mark.parametrize("dtype", [onp.float32, onp.complex64])
+def test_nanmean_gradient_dtype(dtype):
+    x = onp.array([1, onp.nan, 3], dtype=dtype)
+    direction = onp.array([2, 100, 6], dtype=dtype)
+    target = onp.result_type(dtype, onp.float64)
+
+    def fun(value):
+        return np.nanmean(value, None, target)
+
+    pullback, mean = make_vjp(fun)(x)
+    gradient = pullback(mean.dtype.type(1))
+    assert gradient.dtype == x.dtype
+    onp.testing.assert_allclose(gradient, [0.5, 0, 0.5])
+
+    _, tangent = make_jvp(fun)(x)(direction)
+    assert tangent.dtype == mean.dtype
+    onp.testing.assert_allclose(tangent, 4)
+
+    def objective(value):
+        return np.real(np.nanmean(value)) ** 2
+
+    _, second = make_jvp(grad(objective))(x)(direction)
+    onp.testing.assert_allclose(second, [4, 0, 4])
+
+
+def test_nanmean_many_float16_values():
+    x = onp.zeros(65537, dtype=onp.float16)
+    x[0] = onp.nan
+    direction = onp.ones_like(x)
+    direction[0] = onp.nan
+    _, tangent = make_jvp(np.nanmean)(x)(direction)
+    assert tangent.dtype == onp.float16
+    assert tangent == 1.0
+
+
+@pytest.mark.parametrize("dtype", [onp.int16, onp.int64, onp.bool_])
+def test_nanmean_integer_input_gradient(dtype):
+    x = onp.arange(1, 5).astype(dtype)
+    gradient = grad(np.nanmean)(x)
+    onp.testing.assert_allclose(gradient, grad(np.mean)(x))
+    _, tangent = make_jvp(np.nanmean)(x)(onp.ones_like(x))
+    assert tangent == 1.0
+    assert gradient.dtype == tangent.dtype
+
+
+def test_nanmean_keyword_input_gradient():
+    x = onp.array([1.0, onp.nan, 3.0])
+
+    def fun(value):
+        return np.nanmean(a=value)
+
+    onp.testing.assert_allclose(grad(fun)(x), [0.5, 0, 0.5])
+    _, tangent = make_jvp(fun)(x)(onp.array([2.0, 100.0, 6.0]))
+    assert tangent == 4.0
+
+
+def test_nanmean_real_dtype_and_complex_out():
+    x = onp.array([2 + 3j, complex(onp.nan, 9), 8 - 5j])
+    out = onp.empty((), dtype=onp.complex128)
+
+    def fun(value):
+        return np.nanmean(value, dtype=onp.float64, out=out)
+
+    with pytest.warns(onp.exceptions.ComplexWarning):
+        pullback, mean = make_vjp(fun)(x)
+    assert mean is out
+    assert mean == 5
+    onp.testing.assert_allclose(pullback(onp.array(1j)), onp.zeros_like(x))
+    onp.testing.assert_allclose(pullback(onp.array(1 + 1j)), [0.5, 0, 0.5])
+
+
+def test_nanmean_empty_slice():
+    x = onp.array([[onp.nan, onp.nan], [1.0, 2.0]])
+
+    def fun(value):
+        return np.nanmean(value, axis=1)
+
+    with pytest.warns(RuntimeWarning, match="Mean of empty slice"):
+        pullback, mean = make_vjp(fun)(x)
+    assert onp.isnan(mean[0])
+    onp.testing.assert_allclose(pullback(onp.ones(2)), [[0, 0], [0.5, 0.5]])
+
+    with pytest.warns(RuntimeWarning, match="Mean of empty slice"):
+        _, tangent = make_jvp(fun)(x)(onp.ones_like(x))
+    onp.testing.assert_allclose(tangent, [0, 1])
 
 
 def test_mean_list_of_boxes():
