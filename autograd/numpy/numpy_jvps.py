@@ -8,6 +8,7 @@ from .numpy_vjps import (
     dot_adjoint_0,
     dot_adjoint_1,
     match_complex,
+    nanmean_selection,
     nograd_functions,
     replace_zero,
     tensordot_adjoint_0,
@@ -170,6 +171,20 @@ defjvp(
     lambda g, ans, start, stop, *args, **kwargs: anp.linspace(g, 0, *args, **kwargs),
     lambda g, ans, start, stop, *args, **kwargs: anp.linspace(0, g, *args, **kwargs),
 )
+
+
+def forward_grad_np_nanmean(g, ans, x, axis=None, dtype=None, out=None, keepdims=False, *, where=True):
+    included, count = nanmean_selection(x, axis, keepdims, where)
+    output_dtype = anp.result_type(ans)
+    if dtype is None:
+        dtype = anp.result_type(x, output_dtype)
+    # Keep the half-precision sum from overflowing before dividing by the count.
+    accumulator_dtype = anp.result_type(dtype, anp.float32)
+    total = anp.sum(anp.where(included, g, 0), axis=axis, dtype=accumulator_dtype, keepdims=keepdims)
+    return anp.array(total / count, dtype=output_dtype)
+
+
+defjvp(anp._primitive_nanmean, forward_grad_np_nanmean)
 
 
 def forward_grad_np_var(g, ans, x, axis=None, ddof=0, keepdims=False, **kwargs):
