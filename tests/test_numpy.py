@@ -486,6 +486,17 @@ def test_concatenate_axis_1():
     check_grads(fun)(A)
 
 
+def test_concatenate_axis_none():
+    A = npr.randn(5, 6, 4)
+    B = npr.randn(3, 2)
+    C = npr.randn(7)
+
+    def fun(x):
+        return np.concatenate((B, x, C), axis=None)
+
+    check_grads(fun)(A)
+
+
 def test_concatenate_axis_1_unnamed():
     """Tests whether you can specify the axis without saying "axis=1"."""
     A = npr.randn(5, 6, 4)
