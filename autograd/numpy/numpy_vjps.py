@@ -113,16 +113,24 @@ defvjp(
 )
 
 
-def logaddexp_weight(ans, x, y):
-    # Express the weight in terms of the input difference so the rounded
-    # forward value cannot discard the logarithmic correction.
+def _logaddexp_weight(ans, x, y, logaddexp, exp):
+    # Avoid differentiating the inner logaddexp at an infinite difference.
+    # The limiting weight is constant there, including when subtraction
+    # overflows for two finite inputs.
     delta = anp.where(anp.isfinite(ans), y - x, ans - x)
-    return anp.exp(-anp.logaddexp(0, delta))
+    finite = anp.isfinite(delta)
+    safe_delta = anp.where(finite, delta, 0.0)
+    weight = exp(-logaddexp(0, safe_delta))
+    limit = anp.where(delta > 0, 0.0, anp.where(delta < 0, 1.0, anp.nan))
+    return anp.where(finite, weight, limit)
+
+
+def logaddexp_weight(ans, x, y):
+    return _logaddexp_weight(ans, x, y, anp.logaddexp, anp.exp)
 
 
 def logaddexp2_weight(ans, x, y):
-    delta = anp.where(anp.isfinite(ans), y - x, ans - x)
-    return anp.exp2(-anp.logaddexp2(0, delta))
+    return _logaddexp_weight(ans, x, y, anp.logaddexp2, anp.exp2)
 
 
 defvjp(

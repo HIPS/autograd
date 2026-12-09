@@ -6,7 +6,7 @@ from numpy_utils import binary_ufunc_check, binary_ufunc_check_no_same_args, sta
 
 import autograd.numpy as np
 import autograd.numpy.random as npr
-from autograd import grad, make_jvp
+from autograd import grad, jacobian, make_jvp
 from autograd.test_util import combo_check
 
 npr.seed(0)
@@ -218,6 +218,27 @@ def test_logaddexp_derivatives_at_large_offset(fun, exp_minus_one, gap):
     onp.testing.assert_allclose(grad(f)(x), expected, rtol=1e-15, atol=0)
     jvp = make_jvp(f)(x)
     onp.testing.assert_allclose([jvp(v)[1] for v in onp.eye(2)], expected, rtol=1e-15, atol=0)
+
+
+@pytest.mark.parametrize("fun", [np.logaddexp, np.logaddexp2])
+@pytest.mark.parametrize("dtype", [onp.float32, onp.float64])
+@pytest.mark.parametrize("swap", [False, True])
+@pytest.mark.parametrize("infinite", [False, True])
+def test_logaddexp_derivatives_extreme_difference(fun, dtype, swap, infinite):
+    maximum = onp.finfo(dtype).max
+    values = onp.array([-onp.inf if infinite else -maximum, maximum], dtype=dtype)
+    if swap:
+        values = values[::-1].copy()
+    expected = onp.array([1.0, 0.0] if swap else [0.0, 1.0], dtype=dtype)
+    f = lambda x: fun(x[0], x[1])
+    with onp.errstate(over="ignore", invalid="ignore"):
+        onp.testing.assert_array_equal(grad(f)(values), expected)
+        jvp = make_jvp(f)(values)
+        onp.testing.assert_array_equal([jvp(v)[1] for v in onp.eye(2, dtype=dtype)], expected)
+        onp.testing.assert_array_equal(jacobian(grad(f))(values), onp.zeros((2, 2)))
+        gradient_jvp = make_jvp(grad(f))(values)
+        for direction in onp.eye(2, dtype=dtype):
+            onp.testing.assert_array_equal(gradient_jvp(direction)[1], onp.zeros(2))
 
 
 def test_remainder():
