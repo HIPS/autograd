@@ -408,12 +408,6 @@ def test_sort():
     combo_check(np.sort, [0])([R(1), R(7)])
 
 
-if onp.lib.NumpyVersion(onp.__version__) < "2.0.0":
-
-    def test_msort():
-        combo_check(np.msort, [0])([R(1), R(7)])
-
-
 def test_partition():
     combo_check(np.partition, [0])([R(7), R(14)], kth=[0, 3, 6])
 
