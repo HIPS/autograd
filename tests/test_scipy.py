@@ -18,7 +18,7 @@ else:
     import autograd.scipy.linalg as spla
     import autograd.scipy.signal
     import autograd.scipy.stats.multivariate_normal as mvn
-    from autograd import grad, make_jvp
+    from autograd import grad, make_jvp, make_vjp
     from autograd.scipy import integrate, special, stats
     from autograd.test_util import check_grads, combo_check
 
@@ -263,6 +263,23 @@ else:
 
         check_grads(f, modes=["fwd", "rev"])(x)
         check_grads(lambda a: grad(f)(a), modes=["fwd", "rev"])(x)
+
+    def test_logsumexp_vjp_defers_centered_reduction(monkeypatch):
+        logsumexp = special.logsumexp
+        calls = []
+
+        def counted_logsumexp(*args, **kwargs):
+            calls.append(kwargs.get("keepdims", False))
+            return logsumexp(*args, **kwargs)
+
+        monkeypatch.setattr(special, "logsumexp", counted_logsumexp)
+        x = npo.array([2.0**53, 2.0**53])
+        pullback, ans = make_vjp(special.logsumexp)(x)
+
+        assert ans == x[0]
+        assert calls == [False]
+        npo.testing.assert_allclose(pullback(3.0), [1.5, 1.5])
+        assert calls == [False, True]
 
     @pytest.mark.parametrize("gap", [0.0, 1.0])
     def test_logsumexp_derivatives_at_large_offset(gap):

@@ -137,11 +137,10 @@ def logsumexp_weights(x, axis, b):
 
 def make_grad_logsumexp(ans, x, axis=None, b=1.0, keepdims=False):
     shape, dtype = np.shape(x), np.result_type(x)
-    weights = logsumexp_weights(x, axis, b)
 
     def vjp(g):
         g_repeated, _ = repeat_to_match_shape(g, shape, dtype, axis, keepdims)
-        return g_repeated * weights
+        return g_repeated * logsumexp_weights(x, axis, b)
 
     return vjp
 
