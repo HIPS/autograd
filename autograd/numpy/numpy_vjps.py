@@ -114,15 +114,20 @@ defvjp(
 
 
 def _logaddexp_weight(ans, x, y, logaddexp, exp):
-    # Avoid differentiating the inner logaddexp at an infinite difference.
-    # The limiting weight is constant there, including when subtraction
-    # overflows for two finite inputs.
-    delta = anp.where(anp.isfinite(ans), y - x, ans - x)
-    finite = anp.isfinite(delta)
-    safe_delta = anp.where(finite, delta, 0.0)
+    # Mask nonfinite operands before subtracting to avoid inf - inf.
+    finite_x = anp.isfinite(x)
+    finite_y = anp.isfinite(y)
+    with onp.errstate(over="ignore"):
+        delta = anp.where(finite_y, y, 0.0) - anp.where(finite_x, x, 0.0)
+    # Keep the nested derivative rule on finite differences only.
+    regular = finite_x & finite_y & anp.isfinite(delta)
+    safe_delta = anp.where(regular, delta, 0.0)
     weight = exp(-logaddexp(0, safe_delta))
-    limit = anp.where(delta > 0, 0.0, anp.where(delta < 0, 1.0, anp.nan))
-    return anp.where(finite, weight, limit)
+    # Use a symmetric equal-input convention at either signed infinity.
+    limit = anp.where(x == y, 0.5, anp.where(x > y, 1.0, 0.0))
+    # Keep NaN results connected to the trace for higher derivatives.
+    limit = anp.where(anp.isnan(ans), ans, limit)
+    return anp.where(regular, weight, limit)
 
 
 def logaddexp_weight(ans, x, y):

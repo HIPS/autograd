@@ -6,7 +6,7 @@ from numpy_utils import binary_ufunc_check, binary_ufunc_check_no_same_args, sta
 
 import autograd.numpy as np
 import autograd.numpy.random as npr
-from autograd import grad, jacobian, make_jvp
+from autograd import grad, jacobian, make_jvp, make_vjp
 from autograd.test_util import combo_check
 
 npr.seed(0)
@@ -218,6 +218,45 @@ def test_logaddexp_derivatives_at_large_offset(fun, exp_minus_one, gap):
     onp.testing.assert_allclose(grad(f)(x), expected, rtol=1e-15, atol=0)
     jvp = make_jvp(f)(x)
     onp.testing.assert_allclose([jvp(v)[1] for v in onp.eye(2)], expected, rtol=1e-15, atol=0)
+
+
+@pytest.mark.parametrize("fun", [np.logaddexp, np.logaddexp2])
+@pytest.mark.parametrize("dtype", [onp.float32, onp.float64])
+def test_logaddexp_derivatives_at_infinity(fun, dtype):
+    x = onp.array([-onp.inf, 0, onp.inf], dtype=dtype)[:, None]
+    y = x.T.copy()
+    x_weights = onp.array([[0.5, 0, 0], [1, 0.5, 0], [1, 1, 0.5]], dtype=dtype)
+    y_weights = x_weights.T
+    cotangent = onp.arange(1, 10, dtype=dtype).reshape(3, 3)
+
+    with onp.errstate(all="raise"):
+        _, x_jvp = make_jvp(lambda a: fun(a, y))(x)(onp.ones_like(x))
+        _, y_jvp = make_jvp(lambda b: fun(x, b))(y)(onp.ones_like(y))
+        x_vjp, _ = make_vjp(lambda a: fun(a, y))(x)
+        y_vjp, _ = make_vjp(lambda b: fun(x, b))(y)
+        x_adjoint = x_vjp(cotangent)
+        y_adjoint = y_vjp(cotangent)
+
+    onp.testing.assert_array_equal(x_jvp, x_weights)
+    onp.testing.assert_array_equal(y_jvp, y_weights)
+    onp.testing.assert_array_equal(x_adjoint, onp.sum(cotangent * x_weights, axis=1, keepdims=True))
+    onp.testing.assert_array_equal(y_adjoint, onp.sum(cotangent * y_weights, axis=0, keepdims=True))
+
+
+@pytest.mark.parametrize("fun", [np.logaddexp, np.logaddexp2])
+@pytest.mark.parametrize("other", [-onp.inf, 0.0, onp.inf, onp.nan])
+def test_logaddexp_derivatives_propagate_nan(fun, other):
+    values = onp.array([onp.nan, other])
+    f = lambda x: fun(x[0], x[1])
+    # NumPy can signal an invalid operation in the primal for NaN inputs.
+    with onp.errstate(invalid="ignore"):
+        onp.testing.assert_array_equal(grad(f)(values), [onp.nan, onp.nan])
+        assert onp.isnan(jacobian(grad(f))(values)).all()
+        gradient_jvp = make_jvp(grad(f))(values)
+        jvp = make_jvp(f)(values)
+        for direction in onp.eye(2):
+            assert onp.isnan(jvp(direction)[1])
+            assert onp.isnan(gradient_jvp(direction)[1]).all()
 
 
 @pytest.mark.parametrize("fun", [np.logaddexp, np.logaddexp2])
