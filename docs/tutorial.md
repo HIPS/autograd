@@ -145,10 +145,12 @@ the reverse-mode gradient of an intermediate value:
 import autograd.numpy as np
 from autograd import grad, register_hook
 
+
 def loss(x):
     y = x**2
     register_hook(y, lambda g: print("gradient of y:", g))
     return np.sum(y**2)
+
 
 grad(loss)(np.array([1.0, 2.0]))
 # gradient of y: [2. 8.]
