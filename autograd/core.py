@@ -50,6 +50,40 @@ class VJPNode(Node):
         self.vjp = lambda g: ()
 
 
+class _HookedVJP:
+    __slots__ = ["hooks", "vjp"]
+
+    def __init__(self, vjp):
+        self.vjp = vjp
+        self.hooks = []
+
+    def __call__(self, g):
+        for hook in self.hooks:
+            hook(g)
+        return self.vjp(g)
+
+
+def register_hook(value, hook):
+    """Observe the accumulated reverse-mode gradient of a traced value.
+
+    Register a callable accepting the gradient of `value`. It is called in
+    registration order on each backward pass that visits the node, before
+    gradients are propagated to its parents. Its return value is ignored;
+    it must not modify the gradient in place.
+
+    Registration is a no-op for untraced values and forward-mode nodes.
+    Hooks are local to the current computation graph. During higher-order
+    differentiation the supplied gradient may itself be traced.
+    """
+    if not callable(hook):
+        raise TypeError("hook must be callable")
+    if isbox(value) and isinstance(value._node, VJPNode):
+        node = value._node
+        if not isinstance(node.vjp, _HookedVJP):
+            node.vjp = _HookedVJP(node.vjp)
+        node.vjp.hooks.append(hook)
+
+
 primitive_vjps = {}
 
 
