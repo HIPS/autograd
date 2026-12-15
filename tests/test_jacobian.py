@@ -43,3 +43,13 @@ def test_jacobian_higher_order():
 
     check_grads(lambda x: np.sum(np.sin(jacobian(fun)(x))))(npr.randn(2))
     check_grads(lambda x: np.sum(np.sin(jacobian(jacobian(fun))(x))))(npr.randn(2))
+
+
+def test_jacobian_multiple_arguments_separately():
+    def fun(a, b):
+        return a * b
+
+    a = np.array([1.0, 2.0])
+    b = np.array([3.0, 4.0])
+    assert np.allclose(jacobian(fun, argnum=0)(a, b), np.diag(b))
+    assert np.allclose(jacobian(fun, argnum=1)(a, b), np.diag(a))
