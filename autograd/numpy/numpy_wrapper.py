@@ -2,7 +2,6 @@ import warnings
 
 import numpy as _np
 from numpy._core.einsumfunc import _parse_einsum_input
-from numpy._core.shape_base import _block_setup
 
 from autograd import builtins
 from autograd.extend import notrace_primitive, primitive
@@ -89,6 +88,8 @@ def block(arrays):
         return _np.block(arrays)
 
     # Use unboxed values only for layout, then concatenate the original traced parts.
+    from numpy._core.shape_base import _block_setup
+
     _, list_ndim, result_ndim, _ = _block_setup(values)
 
     def assemble(parts, depth):
