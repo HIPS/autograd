@@ -58,10 +58,14 @@ def deriv(fun, x):
 def jacobian(fun, x):
     """
     Returns a function which computes the Jacobian of `fun` with respect to
-    positional argument number `argnum`, which must be a scalar or array. Unlike
-    `grad` it is not restricted to scalar-output functions, but also it cannot
-    take derivatives with respect to some argument types (like lists or dicts).
-    If the input to `fun` has shape (in1, in2, ...) and the output has shape
+    one positional argument, selected by the integer `argnum` (default 0).
+    Unlike `grad`, `jacobian` does not support a tuple or list of argument
+    indices. Both the selected argument and the output of `fun` must be a
+    scalar or a single array, not a tuple, list or dictionary of values.
+    To differentiate with respect to multiple arguments, call `jacobian`
+    separately for each argument.
+
+    If the selected argument has shape (in1, in2, ...) and the output has shape
     (out1, out2, ...) then the Jacobian has shape (out1, out2, ..., in1, in2, ...).
     """
     vjp, ans = _make_vjp(fun, x)
