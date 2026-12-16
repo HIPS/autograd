@@ -54,7 +54,27 @@ def add2d(x):
     return anp.reshape(x, anp.shape(x) + (1, 1))
 
 
-defvjp(det, lambda ans, x: lambda g: add2d(g) * add2d(ans) * T(inv(x)))
+def det_vjp(ans, x):
+    def vjp(g):
+        if not anp.any(ans == 0):
+            return add2d(g) * add2d(ans) * T(inv(x))
+
+        # The cofactor formula remains valid when the inverse does not exist.
+        n = x.shape[-1]
+        indices = anp.arange(n)
+        rows = []
+        for i in range(n):
+            row = x[..., indices != i, :]
+            rows.append(
+                anp.stack([(-1) ** (i + j) * det(row[..., indices != j]) for j in range(n)], axis=-1)
+            )
+        cofactors = anp.stack(rows, axis=-2)
+        return add2d(g) * cofactors
+
+    return vjp
+
+
+defvjp(det, det_vjp)
 defvjp(slogdet, lambda ans, x: lambda g: add2d(g[1]) * T(inv(x)))
 
 
