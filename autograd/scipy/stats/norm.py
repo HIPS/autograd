@@ -42,27 +42,23 @@ defvjp(
 
 defvjp(
     logcdf,
+    lambda ans, x, loc=0.0, scale=1.0: unbroadcast_f(x, lambda g: g * anp.exp(logpdf(x, loc, scale) - ans)),
     lambda ans, x, loc=0.0, scale=1.0: unbroadcast_f(
-        x, lambda g: g * anp.exp(logpdf(x, loc, scale) - logcdf(x, loc, scale))
+        loc, lambda g: -g * anp.exp(logpdf(x, loc, scale) - ans)
     ),
     lambda ans, x, loc=0.0, scale=1.0: unbroadcast_f(
-        loc, lambda g: -g * anp.exp(logpdf(x, loc, scale) - logcdf(x, loc, scale))
-    ),
-    lambda ans, x, loc=0.0, scale=1.0: unbroadcast_f(
-        scale, lambda g: -g * anp.exp(logpdf(x, loc, scale) - logcdf(x, loc, scale)) * (x - loc) / scale
+        scale, lambda g: -g * anp.exp(logpdf(x, loc, scale) - ans) * (x - loc) / scale
     ),
 )
 
 defvjp(
     logsf,
+    lambda ans, x, loc=0.0, scale=1.0: unbroadcast_f(x, lambda g: -g * anp.exp(logpdf(x, loc, scale) - ans)),
     lambda ans, x, loc=0.0, scale=1.0: unbroadcast_f(
-        x, lambda g: -g * anp.exp(logpdf(x, loc, scale) - logsf(x, loc, scale))
+        loc, lambda g: g * anp.exp(logpdf(x, loc, scale) - ans)
     ),
     lambda ans, x, loc=0.0, scale=1.0: unbroadcast_f(
-        loc, lambda g: g * anp.exp(logpdf(x, loc, scale) - logsf(x, loc, scale))
-    ),
-    lambda ans, x, loc=0.0, scale=1.0: unbroadcast_f(
-        scale, lambda g: g * anp.exp(logpdf(x, loc, scale) - logsf(x, loc, scale)) * (x - loc) / scale
+        scale, lambda g: g * anp.exp(logpdf(x, loc, scale) - ans) * (x - loc) / scale
     ),
 )
 
