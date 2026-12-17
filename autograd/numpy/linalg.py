@@ -54,22 +54,35 @@ def add2d(x):
     return anp.reshape(x, anp.shape(x) + (1, 1))
 
 
+def _det_cofactors(x):
+    # The cofactor formula remains valid when the inverse does not exist.
+    n = x.shape[-1]
+    indices = anp.arange(n)
+    rows = []
+    for i in range(n):
+        row = x[..., indices != i, :]
+        rows.append(anp.stack([(-1) ** (i + j) * det(row[..., indices != j]) for j in range(n)], axis=-1))
+    return anp.stack(rows, axis=-2)
+
+
 def det_vjp(ans, x):
     def vjp(g):
-        if not anp.any(ans == 0):
+        singular = ans == 0
+        if not anp.any(singular):
             return add2d(g) * add2d(ans) * T(inv(x))
+        if anp.all(singular):
+            return add2d(g) * _det_cofactors(x)
 
-        # The cofactor formula remains valid when the inverse does not exist.
-        n = x.shape[-1]
-        indices = anp.arange(n)
-        rows = []
-        for i in range(n):
-            row = x[..., indices != i, :]
-            rows.append(
-                anp.stack([(-1) ** (i + j) * det(row[..., indices != j]) for j in range(n)], axis=-1)
-            )
-        cofactors = anp.stack(rows, axis=-2)
-        return add2d(g) * cofactors
+        # Only singular members of a mixed batch need the cofactor fallback.
+        flat = anp.reshape(x, (-1,) + x.shape[-2:])
+        mask = anp.ravel(singular)
+        regular_idx = anp.flatnonzero(~mask)
+        singular_idx = anp.flatnonzero(mask)
+        regular = add2d(anp.ravel(ans)[regular_idx]) * T(inv(flat[regular_idx]))
+        cofactors = _det_cofactors(flat[singular_idx])
+        order = anp.argsort(anp.concatenate((regular_idx, singular_idx)))
+        result = anp.concatenate((regular, cofactors), axis=0)[order]
+        return add2d(g) * anp.reshape(result, x.shape)
 
     return vjp
 

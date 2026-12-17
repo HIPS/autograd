@@ -167,6 +167,44 @@ def test_det_singular_batch():
     assert_allclose(result, expected)
 
 
+def test_det_mixed_batch_uses_inverse_for_nonsingular_members(monkeypatch):
+    from autograd.numpy import linalg
+
+    matrices = np.array([[[3.0, 1.0], [2.0, 4.0]], [[2.0, 4.0], [1.0, 2.0]], [[1.0, 0.0], [0.0, 2.0]]])
+    inverse = linalg.inv
+    calls = []
+
+    def tracked_inv(x):
+        calls.append(x.shape)
+        return inverse(x)
+
+    monkeypatch.setattr(linalg, "inv", tracked_inv)
+    result = grad(lambda x: np.sum(linalg.det(x)))(matrices)
+    expected = np.array([[[4.0, -2.0], [-1.0, 3.0]], [[2.0, -1.0], [-4.0, 2.0]], [[2.0, 0.0], [0.0, 1.0]]])
+    assert_allclose(result, expected)
+    assert calls == [(2, 2, 2)]
+
+
+def test_det_mixed_batch_hessian():
+    matrices = np.array([[[[1.0, 2.0], [2.0, 4.0]], [[3.0, 1.0], [2.0, 4.0]]]])
+    weights = np.array([[2.0, -3.0]])
+
+    def polynomial(x):
+        return np.sum(weights * (x[..., 0, 0] * x[..., 1, 1] - x[..., 0, 1] * x[..., 1, 0]))
+
+    assert_allclose(
+        hessian(lambda x: np.sum(weights * np.linalg.det(x)))(matrices),
+        hessian(polynomial)(matrices),
+        atol=1e-12,
+    )
+
+
+def test_det_near_singular_nonsingular():
+    matrix = np.array([[1.0, 1.0], [1.0, 1.0 + 1e-12]])
+    expected = np.array([[1.0 + 1e-12, -1.0], [-1.0, 1.0]])
+    assert_allclose(grad(np.linalg.det)(matrix), expected, atol=1e-12, rtol=1e-12)
+
+
 def test_det_singular_hessian():
     matrix = np.zeros((2, 2))
     expected = hessian(lambda x: x[0, 0] * x[1, 1] - x[0, 1] * x[1, 0])(matrix)
