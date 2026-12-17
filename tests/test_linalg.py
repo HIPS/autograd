@@ -1,10 +1,11 @@
 from functools import partial
 
 import pytest
+from numpy.testing import assert_allclose
 
 import autograd.numpy as np
 import autograd.numpy.random as npr
-from autograd import tuple
+from autograd import grad, hessian, holomorphic_grad, tuple
 from autograd.test_util import check_grads
 
 npr.seed(1)
@@ -143,6 +144,77 @@ def test_det_3d():
     D = 3
     mat = npr.randn(D, D, D)
     check_grads(fun)(mat)
+
+
+@pytest.mark.parametrize(
+    "matrix, expected",
+    [
+        ([[2.0, 4.0], [1.0, 2.0]], [[2.0, -1.0], [-4.0, 2.0]]),
+        ([[0.0]], [[1.0]]),
+        (np.zeros((4, 4)), np.zeros((4, 4))),
+        (np.diag([2.0, 3.0, 0.0]), np.diag([0.0, 0.0, 6.0])),
+    ],
+)
+def test_det_singular(matrix, expected):
+    assert_allclose(grad(np.linalg.det)(np.array(matrix)), expected)
+
+
+def test_det_singular_batch():
+    matrices = np.array([[[2.0, 4.0], [1.0, 2.0]], [[3.0, 1.0], [2.0, 4.0]]])
+    weights = np.array([2.0, -3.0])
+    result = grad(lambda x: np.sum(weights * np.linalg.det(x)))(matrices)
+    expected = np.array([[[4.0, -2.0], [-8.0, 4.0]], [[-12.0, 6.0], [3.0, -9.0]]])
+    assert_allclose(result, expected)
+
+
+def test_det_mixed_batch_uses_inverse_for_nonsingular_members(monkeypatch):
+    from autograd.numpy import linalg
+
+    matrices = np.array([[[3.0, 1.0], [2.0, 4.0]], [[2.0, 4.0], [1.0, 2.0]], [[1.0, 0.0], [0.0, 2.0]]])
+    inverse = linalg.inv
+    calls = []
+
+    def tracked_inv(x):
+        calls.append(x.shape)
+        return inverse(x)
+
+    monkeypatch.setattr(linalg, "inv", tracked_inv)
+    result = grad(lambda x: np.sum(linalg.det(x)))(matrices)
+    expected = np.array([[[4.0, -2.0], [-1.0, 3.0]], [[2.0, -1.0], [-4.0, 2.0]], [[2.0, 0.0], [0.0, 1.0]]])
+    assert_allclose(result, expected)
+    assert calls == [(2, 2, 2)]
+
+
+def test_det_mixed_batch_hessian():
+    matrices = np.array([[[[1.0, 2.0], [2.0, 4.0]], [[3.0, 1.0], [2.0, 4.0]]]])
+    weights = np.array([[2.0, -3.0]])
+
+    def polynomial(x):
+        return np.sum(weights * (x[..., 0, 0] * x[..., 1, 1] - x[..., 0, 1] * x[..., 1, 0]))
+
+    assert_allclose(
+        hessian(lambda x: np.sum(weights * np.linalg.det(x)))(matrices),
+        hessian(polynomial)(matrices),
+        atol=1e-12,
+    )
+
+
+def test_det_near_singular_nonsingular():
+    matrix = np.array([[1.0, 1.0], [1.0, 1.0 + 1e-12]])
+    expected = np.array([[1.0 + 1e-12, -1.0], [-1.0, 1.0]])
+    assert_allclose(grad(np.linalg.det)(matrix), expected, atol=1e-12, rtol=1e-12)
+
+
+def test_det_singular_hessian():
+    matrix = np.zeros((2, 2))
+    expected = hessian(lambda x: x[0, 0] * x[1, 1] - x[0, 1] * x[1, 0])(matrix)
+    assert_allclose(hessian(np.linalg.det)(matrix), expected)
+
+
+def test_det_singular_complex():
+    matrix = np.array([[1j, 2j], [1.0, 2.0]])
+    expected = np.array([[2.0, -1.0], [-2j, 1j]])
+    assert_allclose(holomorphic_grad(np.linalg.det)(matrix), expected)
 
 
 def test_slogdet():
