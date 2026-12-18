@@ -111,15 +111,42 @@ defvjp(
     lambda ans, x, y: unbroadcast_f(x, lambda g: g * balanced_eq(x, ans, y)),
     lambda ans, x, y: unbroadcast_f(y, lambda g: g * balanced_eq(y, ans, x)),
 )
+
+
+def _logaddexp_weight(ans, x, y, logaddexp, exp):
+    # Mask nonfinite operands before subtracting to avoid inf - inf.
+    finite_x = anp.isfinite(x)
+    finite_y = anp.isfinite(y)
+    with onp.errstate(over="ignore"):
+        delta = anp.where(finite_y, y, 0.0) - anp.where(finite_x, x, 0.0)
+    # Keep the nested derivative rule on finite differences only.
+    regular = finite_x & finite_y & anp.isfinite(delta)
+    safe_delta = anp.where(regular, delta, 0.0)
+    weight = exp(-logaddexp(0, safe_delta))
+    # Use a symmetric equal-input convention at either signed infinity.
+    limit = anp.where(x == y, 0.5, anp.where(x > y, 1.0, 0.0))
+    # Keep NaN results connected to the trace for higher derivatives.
+    limit = anp.where(anp.isnan(ans), ans, limit)
+    return anp.where(regular, weight, limit)
+
+
+def logaddexp_weight(ans, x, y):
+    return _logaddexp_weight(ans, x, y, anp.logaddexp, anp.exp)
+
+
+def logaddexp2_weight(ans, x, y):
+    return _logaddexp_weight(ans, x, y, anp.logaddexp2, anp.exp2)
+
+
 defvjp(
     anp.logaddexp,
-    lambda ans, x, y: unbroadcast_f(x, lambda g: g * anp.exp(x - ans)),
-    lambda ans, x, y: unbroadcast_f(y, lambda g: g * anp.exp(y - ans)),
+    lambda ans, x, y: unbroadcast_f(x, lambda g: g * logaddexp_weight(ans, x, y)),
+    lambda ans, x, y: unbroadcast_f(y, lambda g: g * logaddexp_weight(ans, y, x)),
 )
 defvjp(
     anp.logaddexp2,
-    lambda ans, x, y: unbroadcast_f(x, lambda g: g * 2 ** (x - ans)),
-    lambda ans, x, y: unbroadcast_f(y, lambda g: g * 2 ** (y - ans)),
+    lambda ans, x, y: unbroadcast_f(x, lambda g: g * logaddexp2_weight(ans, x, y)),
+    lambda ans, x, y: unbroadcast_f(y, lambda g: g * logaddexp2_weight(ans, y, x)),
 )
 defvjp(
     anp.true_divide,
