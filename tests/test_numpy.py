@@ -345,6 +345,19 @@ def test_nanmean_gradient_dtype(dtype):
     onp.testing.assert_allclose(second, [4, 0, 4])
 
 
+def test_nanmean_nullable_mask():
+    x = onp.array([[1.0, 2.0, 9.0], [3.0, onp.nan, 5.0]])
+
+    def fun(value):
+        return np.nanmean(value, axis=1, where=[None, True, True])
+
+    pullback, mean = make_vjp(fun)(x)
+    onp.testing.assert_allclose(mean, [5.5, 5.0])
+    onp.testing.assert_allclose(pullback(onp.array([2.0, 3.0])), [[0, 1, 1], [0, 0, 3]])
+    _, tangent = make_jvp(fun)(x)(onp.array([[7.0, 2.0, 4.0], [5.0, 8.0, 9.0]]))
+    onp.testing.assert_allclose(tangent, [3, 9])
+
+
 def test_nanmean_many_float16_values():
     x = onp.zeros(65537, dtype=onp.float16)
     x[0] = onp.nan

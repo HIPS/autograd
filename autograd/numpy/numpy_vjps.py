@@ -463,7 +463,7 @@ defvjp(anp._primitive_mean, grad_np_mean)
 
 
 def nanmean_selection(x, axis, keepdims, where):
-    included = anp.logical_and(where, anp.logical_not(anp.isnan(x)))
+    included = anp.logical_and(onp.asarray(where, dtype=bool), anp.logical_not(anp.isnan(x)))
     count = anp.sum(included, axis=axis, keepdims=keepdims)
     # An empty slice has no contributing inputs.
     return included, anp.maximum(count, 1)
