@@ -272,6 +272,29 @@ else:
         assert npo.shape(derivative) == npo.shape(x)
         npo.testing.assert_allclose(derivative, npo.ones_like(x))
 
+    @pytest.mark.parametrize("axis", [(0,), (-1,)])
+    @pytest.mark.parametrize("keepdims", [False, True])
+    def test_logsumexp_scalar_tuple_axis(axis, keepdims):
+        x = npo.array(2.0)
+
+        def fun(a):
+            return special.logsumexp(a, axis=axis, keepdims=keepdims)
+
+        try:
+            expected = scipy.special.logsumexp(x, axis=axis, keepdims=keepdims)
+        except npo.exceptions.AxisError:
+            pytest.skip("This SciPy version rejects tuple axes on scalar inputs")
+        ans, tangent = make_jvp(fun)(x)(3.0)
+        assert npo.shape(ans) == npo.shape(tangent) == npo.shape(expected)
+        npo.testing.assert_allclose(ans, expected)
+        npo.testing.assert_allclose(tangent, npo.full_like(expected, 3.0))
+
+        pullback, _ = make_vjp(fun)(x)
+        cotangent = pullback(npo.full_like(expected, 4.0))
+        assert npo.shape(cotangent) == x.shape
+        npo.testing.assert_allclose(cotangent, 4.0)
+        npo.testing.assert_allclose(grad(grad(lambda a: np.sum(fun(a))))(x), 0.0)
+
     def test_logsumexp_vjp_defers_centered_reduction(monkeypatch):
         logsumexp = special.logsumexp
         calls = []

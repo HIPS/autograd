@@ -129,7 +129,11 @@ def logsumexp_weights(x, axis, b):
         x = np.where(np.asarray(b) != 0, x, -np.inf)
     # The weights are invariant under a common real shift of each reduction.
     # Keep the shift outside the trace so it need not be differentiated at ties.
-    shift = np.max(np.real(getval(x)), axis=axis, keepdims=True, initial=-np.inf)
+    real_x = np.real(getval(x))
+    if isinstance(axis, tuple) and axis:
+        # SciPy accepts tuple axes on scalars by promoting them to one dimension.
+        real_x = np.atleast_1d(real_x)
+    shift = np.max(real_x, axis=axis, keepdims=True, initial=-np.inf)
     centered = x - np.where(np.isfinite(shift), shift, 0)
     centered_ans = logsumexp(centered, axis=axis, b=b, keepdims=True)
     return b * np.exp(centered - centered_ans)
