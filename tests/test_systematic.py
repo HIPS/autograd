@@ -234,6 +234,28 @@ def test_logaddexp_derivative_dtype(fun, dtype, shape):
         assert adjoint(direction).dtype == dtype
 
 
+@pytest.mark.parametrize("fun, exp", [(np.logaddexp, onp.exp), (np.logaddexp2, onp.exp2)])
+@pytest.mark.parametrize("swap", [False, True])
+def test_logaddexp_derivatives_mixed_dtype(fun, exp, swap):
+    # Casting the float64 operand to float32 would round both differences to zero.
+    x = onp.full(2, 2.0**24, dtype=onp.float32)
+    y = onp.array([2.0**24 + 1.0, 2.0**24 - 0.5], dtype=onp.float64)
+    if swap:
+        x, y = y, x
+    cotangent = onp.array([0.5, -2.0], dtype=onp.float64)
+
+    for f, value, other in ((lambda a: fun(a, y), x, y), (lambda b: fun(x, b), y, x)):
+        weights = 1.0 / (1.0 + exp(other - value))
+        direction = onp.array([2.0, -0.5], dtype=value.dtype)
+        primal, tangent = make_jvp(f)(value)(direction)
+        adjoint, _ = make_vjp(f)(value)
+        pullback = adjoint(cotangent)
+
+        assert primal.dtype == tangent.dtype == pullback.dtype == onp.float64
+        onp.testing.assert_allclose(tangent, direction * weights, rtol=1e-15, atol=0)
+        onp.testing.assert_allclose(pullback, cotangent * weights, rtol=1e-15, atol=0)
+
+
 @pytest.mark.parametrize("fun", [np.logaddexp, np.logaddexp2])
 @pytest.mark.parametrize("dtype", [onp.float16, onp.float32, onp.float64])
 def test_logaddexp_derivatives_at_infinity(fun, dtype):
