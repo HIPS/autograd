@@ -140,7 +140,9 @@ def make_grad_logsumexp(ans, x, axis=None, b=1.0, keepdims=False):
 
     def vjp(g):
         g_repeated, _ = repeat_to_match_shape(g, shape, dtype, axis, keepdims)
-        return g_repeated * logsumexp_weights(x, axis, b)
+        result = g_repeated * logsumexp_weights(x, axis, b)
+        # SciPy can promote scalar inputs to one dimension with keepdims=True.
+        return np.sum(result) if shape == () else result
 
     return vjp
 

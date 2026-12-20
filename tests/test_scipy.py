@@ -264,6 +264,14 @@ else:
         check_grads(f, modes=["fwd", "rev"])(x)
         check_grads(lambda a: grad(f)(a), modes=["fwd", "rev"])(x)
 
+    @pytest.mark.parametrize("x", [3.0, npo.array(3.0), npo.array([3.0])])
+    @pytest.mark.parametrize("keepdims", [False, True])
+    def test_logsumexp_pullback_preserves_input_shape(x, keepdims):
+        pullback, ans = make_vjp(lambda a: special.logsumexp(a, keepdims=keepdims))(x)
+        derivative = pullback(npo.ones_like(ans))
+        assert npo.shape(derivative) == npo.shape(x)
+        npo.testing.assert_allclose(derivative, npo.ones_like(x))
+
     def test_logsumexp_vjp_defers_centered_reduction(monkeypatch):
         logsumexp = special.logsumexp
         calls = []
