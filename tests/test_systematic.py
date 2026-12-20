@@ -221,7 +221,21 @@ def test_logaddexp_derivatives_at_large_offset(fun, exp_minus_one, gap):
 
 
 @pytest.mark.parametrize("fun", [np.logaddexp, np.logaddexp2])
-@pytest.mark.parametrize("dtype", [onp.float32, onp.float64])
+@pytest.mark.parametrize("dtype", [onp.float16, onp.float32, onp.float64])
+@pytest.mark.parametrize("shape", [(), (2,)])
+def test_logaddexp_derivative_dtype(fun, dtype, shape):
+    x = onp.full(shape, 1.0, dtype=dtype)
+    y = onp.full(shape, 2.0, dtype=dtype)
+    for f, value in ((lambda a: fun(a, y), x), (lambda b: fun(x, b), y)):
+        direction = onp.ones_like(value)
+        _, tangent = make_jvp(f)(value)(direction)
+        adjoint, _ = make_vjp(f)(value)
+        assert tangent.dtype == dtype
+        assert adjoint(direction).dtype == dtype
+
+
+@pytest.mark.parametrize("fun", [np.logaddexp, np.logaddexp2])
+@pytest.mark.parametrize("dtype", [onp.float16, onp.float32, onp.float64])
 def test_logaddexp_derivatives_at_infinity(fun, dtype):
     x = onp.array([-onp.inf, 0, onp.inf], dtype=dtype)[:, None]
     y = x.T.copy()
@@ -237,6 +251,7 @@ def test_logaddexp_derivatives_at_infinity(fun, dtype):
         x_adjoint = x_vjp(cotangent)
         y_adjoint = y_vjp(cotangent)
 
+    assert x_jvp.dtype == y_jvp.dtype == x_adjoint.dtype == y_adjoint.dtype == dtype
     onp.testing.assert_array_equal(x_jvp, x_weights)
     onp.testing.assert_array_equal(y_jvp, y_weights)
     onp.testing.assert_array_equal(x_adjoint, onp.sum(cotangent * x_weights, axis=1, keepdims=True))

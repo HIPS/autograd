@@ -114,17 +114,20 @@ defvjp(
 
 
 def _logaddexp_weight(ans, x, y, logaddexp, exp):
+    # Match the ufunc's dtype in both branches of each selection.
+    scalar = anp.result_type(ans).type
+    zero = scalar(0)
     # Mask nonfinite operands before subtracting to avoid inf - inf.
     finite_x = anp.isfinite(x)
     finite_y = anp.isfinite(y)
     with onp.errstate(over="ignore"):
-        delta = anp.where(finite_y, y, 0.0) - anp.where(finite_x, x, 0.0)
+        delta = anp.where(finite_y, y, zero) - anp.where(finite_x, x, zero)
     # Keep the nested derivative rule on finite differences only.
     regular = finite_x & finite_y & anp.isfinite(delta)
-    safe_delta = anp.where(regular, delta, 0.0)
-    weight = exp(-logaddexp(0, safe_delta))
+    safe_delta = anp.where(regular, delta, zero)
+    weight = exp(-logaddexp(zero, safe_delta))
     # Use a symmetric equal-input convention at either signed infinity.
-    limit = anp.where(x == y, 0.5, anp.where(x > y, 1.0, 0.0))
+    limit = anp.where(x == y, scalar(0.5), anp.where(x > y, scalar(1), zero))
     # Keep NaN results connected to the trace for higher derivatives.
     limit = anp.where(anp.isnan(ans), ans, limit)
     return anp.where(regular, weight, limit)
