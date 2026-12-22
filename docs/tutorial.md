@@ -36,7 +36,7 @@ def taylor_sine(x):  # Taylor approximation to sine function
     return ans
 
 grad_sine = grad(taylor_sine)
-print "Gradient of sin(pi) is", grad_sine(np.pi)
+print("Gradient of sin(pi) is", grad_sine(np.pi))
 ```
 
 ## Complete example: logistic regression
@@ -277,7 +277,7 @@ def example_func(y):
     return np.sum(lse)
 
 grad_of_example = grad(example_func)
-print "Gradient: ", grad_of_example(np.array([1.5, 6.7, 1e-10])
+print("Gradient: ", grad_of_example(np.array([1.5, 6.7, 1e-10])))
 ```
 
 This example can be found as a Python script [here](../examples/define_gradient.py).
