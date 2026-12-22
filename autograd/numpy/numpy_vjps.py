@@ -848,10 +848,24 @@ def grad_einsum(argnum, ans, operands_, kwargs):
             if len(operands) % 2 == 0:
                 raise NotImplementedError("Need sublistout argument")
             operands = list(operands)
-            rest_of_ops = (
-                [operands[-1]] + operands[:argnum] + operands[(argnum + 2) : -1] + [operands[argnum + 1]]
-            )
-            result = unbroadcast_einsum(anp.einsum(g, *rest_of_ops), result_meta, operands[argnum + 1])
+            subs_wrt = operands[argnum + 1]
+            out_subs = operands[-1]
+            rest_of_pairs = operands[:argnum] + operands[(argnum + 2) : -1]
+            # as in the "ijk" branch, make the summation over subscripts that only
+            # appear in subs_wrt explicit with a tensor of ones.
+            other_named_subs = set(out_subs).union(*rest_of_pairs[1::2])
+            ellipsis_pos = subs_wrt.index(Ellipsis) if Ellipsis in subs_wrt else len(subs_wrt)
+            naked_summed = [
+                (i if i < ellipsis_pos else i - len(subs_wrt), sub)
+                for i, sub in enumerate(subs_wrt)
+                if sub is not Ellipsis and sub not in other_named_subs
+            ]
+            if naked_summed:
+                naked_summed_dims, ones_subs = zip(*naked_summed)
+                ones = onp.ones([operands[argnum].shape[dim] for dim in naked_summed_dims])
+                rest_of_pairs = [ones, list(ones_subs)] + rest_of_pairs
+            rest_of_ops = [out_subs] + rest_of_pairs + [subs_wrt]
+            result = unbroadcast_einsum(anp.einsum(g, *rest_of_ops), result_meta, subs_wrt)
 
         # Only the differentiated operand may have supplied the full extent of a contracted label.
         if anp.shape(result) != result_meta[0]:

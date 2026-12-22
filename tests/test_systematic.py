@@ -467,6 +467,24 @@ def test_einsum_no_output_indices():
     combo_check(np.einsum, [1, 2])(["ij,k"], [R(3, 4)], [R(3)])
 
 
+def test_einsum2_naked_sum():
+    combo_check(np.einsum, [0, 2])([R(5)], [(0,)], [R(10, 5)], [(1, 0)], [()])
+
+
+def test_einsum2_naked_sum2():
+    combo_check(np.einsum, [0])([R(3, 2, 3, 2)], [(0, 1, 2, 3)], [(1, 3)])
+
+
+def test_einsum2_naked_sum_ellipsis():
+    combo_check(np.einsum, [0, 2])(
+        [R(3, 5)], [(Ellipsis, 0)], [R(3, 10, 5)], [(Ellipsis, 1, 0)], [(Ellipsis,)]
+    )
+
+
+def test_einsum2_no_output_indices():
+    combo_check(np.einsum, [0])([R(1), R(4)], [(0,)], [()])
+
+
 def test_trace():
     combo_check(np.trace, [0])([R(5, 5), R(4, 5), R(5, 4), R(3, 4, 5)], offset=[-1, 0, 1])
 
