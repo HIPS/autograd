@@ -146,8 +146,8 @@ defjvp(anp.angle, lambda g, ans, x: match_complex(ans, g * anp.conj(x * 1j) / an
 defjvp(
     anp.where,
     None,
-    lambda g, ans, c, x=None, y=None: anp.where(c, g, anp.zeros(anp.shape(g))),
-    lambda g, ans, c, x=None, y=None: anp.where(c, anp.zeros(g.shape), g),
+    lambda g, ans, c, x=None, y=None: anp.where(c, g, anp.zeros_like(ans)),
+    lambda g, ans, c, x=None, y=None: anp.where(c, anp.zeros_like(ans), g),
 )
 
 # ----- Trickier grads -----
