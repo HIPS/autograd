@@ -222,7 +222,7 @@ defvjp(anp.imag, lambda ans, x: lambda g: match_complex(x, -1j * g))
 np_conj_vjp = lambda ans, x: lambda g: anp.conj(g)
 defvjp(anp.conj, np_conj_vjp)
 defvjp(anp.conjugate, np_conj_vjp)
-defvjp(anp.angle, lambda ans, x: lambda g: match_complex(x, g * anp.conj(x * 1j) / anp.abs(x) ** 2))
+defvjp(anp.angle, lambda ans, x, deg=False: lambda g: angle_grad(x, g, x, deg))
 defvjp(
     anp.where,
     None,
@@ -877,6 +877,12 @@ def match_complex(target, x):
         return x + 0j
     else:
         return x
+
+
+def angle_grad(target, g, x, deg=False):
+    """Compute the VJP or JVP contribution for ``np.angle``, matching ``target`` complexity."""
+    grad = match_complex(target, g * anp.conj(x * 1j) / anp.abs(x) ** 2)
+    return grad * (180.0 / anp.pi) if deg else grad
 
 
 def unbroadcast(x, target_meta, broadcast_idx=0):
