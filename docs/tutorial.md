@@ -23,8 +23,9 @@ This covers the common case when you want to use gradients to optimize something
 Autograd works on ordinary Python and Numpy code containing all the usual control structures, including `while` loops, `if` statements, and closures.  Here's a simple example of using an open-ended loop to compute the sine function:
 
 ```python
-import autograd.numpy as np   # Thinly-wrapped version of Numpy
+import autograd.numpy as np  # Thinly-wrapped version of Numpy
 from autograd import grad
+
 
 def taylor_sine(x):  # Taylor approximation to sine function
     ans = currterm = x
@@ -34,6 +35,7 @@ def taylor_sine(x):  # Taylor approximation to sine function
         ans = ans + currterm
         i += 1
     return ans
+
 
 grad_sine = grad(taylor_sine)
 print("Gradient of sin(pi) is", grad_sine(np.pi))
@@ -271,10 +273,12 @@ Now we can use `logsumexp` anywhere, including inside of a larger function that 
 ```python
 from autograd import grad
 
+
 def example_func(y):
     z = y**2
     lse = logsumexp(z)
     return np.sum(lse)
+
 
 grad_of_example = grad(example_func)
 print("Gradient: ", grad_of_example(np.array([1.5, 6.7, 1e-10])))
