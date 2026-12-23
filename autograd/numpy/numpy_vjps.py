@@ -428,17 +428,7 @@ def repeat_to_match_shape(g, shape, dtype, axis, keepdims):
     return anp.reshape(g, new_shape) + onp.zeros(shape, dtype=dtype), num_reps
 
 
-def grad_broadcast_to(ans, x, new_shape):
-    old_shape = anp.shape(x)
-    assert anp.shape(ans) == new_shape
-    assert len(old_shape) == len(new_shape), "Can't handle extra leading dims"
-    broadcast_axes = tuple(
-        onp.where(onp.logical_and(onp.array(old_shape) == 1, onp.array(new_shape) > 1))[0]
-    )
-    return lambda g: anp.sum(g, axis=broadcast_axes, keepdims=True)
-
-
-defvjp(anp.broadcast_to, grad_broadcast_to)
+defvjp(anp.broadcast_to, lambda ans, x, shape, subok=False: unbroadcast_f(x, lambda g: g))
 
 
 def grad_np_sum(ans, x, axis=None, keepdims=False, dtype=None, **kwargs):

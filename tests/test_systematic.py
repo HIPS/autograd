@@ -262,6 +262,22 @@ def test_repeat():
     combo_check(np.repeat, [0])([R(2, 3, 4), R(3, 1)], repeats=[0, 1, 2], axis=[None, 0, 1])
 
 
+def test_broadcast_to():
+    combo_check(np.broadcast_to, [0])([R(2, 3), R(1, 3), R(2, 1), R(1, 1)], [(2, 3)])
+
+
+def test_broadcast_to_leading_dims():
+    combo_check(np.broadcast_to, [0])([1.0, R(1), R(3), R(3, 1)], [(4, 3, 3)])
+
+
+def test_broadcast_to_int_or_list_shape():
+    combo_check(np.broadcast_to, [0])([1.0, R(1), R(3)], [3, [3]])
+
+
+def test_broadcast_to_shape_kwarg():
+    combo_check(np.broadcast_to, [0])([R(3), R(1, 3)], shape=[(2, 3)])
+
+
 def test_diff():
     combo_check(np.diff, [0])([R(5, 5), R(5, 5, 5)], n=[1, 2], axis=[0, 1])
     combo_check(np.diff, [0])([R(1), R(1, 1)], axis=[0])
