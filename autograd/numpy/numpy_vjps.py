@@ -843,7 +843,7 @@ def grad_einsum(argnum, ans, operands_, kwargs):
                 new_operands = (g,) + rest_of_ops
 
             new_subscripts = new_input_subs + "->" + subs_wrt
-            return unbroadcast(anp.einsum(new_subscripts, *new_operands), result_meta)
+            result = unbroadcast(anp.einsum(new_subscripts, *new_operands), result_meta)
         else:  # using (op0, sublist0, op1, sublist1, ..., sublistout) convention
             if len(operands) % 2 == 0:
                 raise NotImplementedError("Need sublistout argument")
@@ -851,7 +851,12 @@ def grad_einsum(argnum, ans, operands_, kwargs):
             rest_of_ops = (
                 [operands[-1]] + operands[:argnum] + operands[(argnum + 2) : -1] + [operands[argnum + 1]]
             )
-            return unbroadcast_einsum(anp.einsum(g, *rest_of_ops), result_meta, operands[argnum + 1])
+            result = unbroadcast_einsum(anp.einsum(g, *rest_of_ops), result_meta, operands[argnum + 1])
+
+        # Only the differentiated operand may have supplied the full extent of a contracted label.
+        if anp.shape(result) != result_meta[0]:
+            result = anp.broadcast_to(result, result_meta[0])
+        return result
 
     return vjp
 
@@ -897,14 +902,9 @@ def unbroadcast_f(target, f):
 
 
 def unbroadcast_einsum(x, target_meta, subscript):
-    if Ellipsis not in subscript:
-        return x
-    elif subscript[0] == Ellipsis:
-        return unbroadcast(x, target_meta, 0)
-    elif subscript[-1] == Ellipsis:
-        return unbroadcast(x, target_meta, -1)
-    else:
-        return unbroadcast(x, target_meta, subscript.index(Ellipsis))
+    # Ellipsis dimensions align from the right. Extra axes start where the ellipsis appears.
+    broadcast_idx = next((i for i, label in enumerate(subscript) if label is Ellipsis), 0)
+    return unbroadcast(x, target_meta, broadcast_idx)
 
 
 def balanced_eq(x, z, y):
