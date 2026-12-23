@@ -1,4 +1,5 @@
 import warnings
+from functools import wraps as _wraps
 
 import numpy as _np
 from numpy._core.einsumfunc import _parse_einsum_input
@@ -212,6 +213,15 @@ def mean(a, *args, **kwargs):
     if builtins.type(a) in (list, tuple):
         a = array(a)
     return _primitive_mean(a, *args, **kwargs)
+
+
+_primitive_nanmean = nanmean
+
+
+@_wraps(_primitive_nanmean, updated=())
+def nanmean(a, *args, **kwargs):
+    # Pass the array positionally so the primitive can trace it.
+    return _primitive_nanmean(a, *args, **kwargs)
 
 
 _primitive_std = std
