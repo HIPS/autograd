@@ -1,6 +1,7 @@
 from functools import partial
 
 import numpy as npo
+import pytest
 
 try:
     import scipy
@@ -17,7 +18,7 @@ else:
     import autograd.scipy.linalg as spla
     import autograd.scipy.signal
     import autograd.scipy.stats.multivariate_normal as mvn
-    from autograd import grad
+    from autograd import grad, make_jvp, make_vjp
     from autograd.scipy import integrate, special, stats
     from autograd.test_util import check_grads, combo_check
 
@@ -262,6 +263,78 @@ else:
 
         check_grads(f, modes=["fwd", "rev"])(x)
         check_grads(lambda a: grad(f)(a), modes=["fwd", "rev"])(x)
+
+    @pytest.mark.parametrize("x", [3.0, npo.array(3.0), npo.array([3.0])])
+    @pytest.mark.parametrize("keepdims", [False, True])
+    def test_logsumexp_pullback_preserves_input_shape(x, keepdims):
+        pullback, ans = make_vjp(lambda a: special.logsumexp(a, keepdims=keepdims))(x)
+        derivative = pullback(npo.ones_like(ans))
+        assert npo.shape(derivative) == npo.shape(x)
+        npo.testing.assert_allclose(derivative, npo.ones_like(x))
+
+    @pytest.mark.parametrize("axis", [(0,), (-1,)])
+    @pytest.mark.parametrize("keepdims", [False, True])
+    def test_logsumexp_scalar_tuple_axis(axis, keepdims):
+        x = npo.array(2.0)
+
+        def fun(a):
+            return special.logsumexp(a, axis=axis, keepdims=keepdims)
+
+        try:
+            expected = scipy.special.logsumexp(x, axis=axis, keepdims=keepdims)
+        except npo.exceptions.AxisError:
+            pytest.skip("This SciPy version rejects tuple axes on scalar inputs")
+        ans, tangent = make_jvp(fun)(x)(3.0)
+        assert npo.shape(ans) == npo.shape(tangent) == npo.shape(expected)
+        npo.testing.assert_allclose(ans, expected)
+        npo.testing.assert_allclose(tangent, npo.full_like(expected, 3.0))
+
+        pullback, _ = make_vjp(fun)(x)
+        cotangent = pullback(npo.full_like(expected, 4.0))
+        assert npo.shape(cotangent) == x.shape
+        npo.testing.assert_allclose(cotangent, 4.0)
+        npo.testing.assert_allclose(grad(grad(lambda a: np.sum(fun(a))))(x), 0.0)
+
+    def test_logsumexp_vjp_defers_centered_reduction(monkeypatch):
+        logsumexp = special.logsumexp
+        calls = []
+
+        def counted_logsumexp(*args, **kwargs):
+            calls.append(kwargs.get("keepdims", False))
+            return logsumexp(*args, **kwargs)
+
+        monkeypatch.setattr(special, "logsumexp", counted_logsumexp)
+        x = npo.array([2.0**53, 2.0**53])
+        pullback, ans = make_vjp(special.logsumexp)(x)
+
+        assert ans == x[0]
+        assert calls == [False]
+        npo.testing.assert_allclose(pullback(3.0), [1.5, 1.5])
+        assert calls == [False, True]
+
+    @pytest.mark.parametrize("gap", [0.0, 1.0])
+    def test_logsumexp_derivatives_at_large_offset(gap):
+        x = npo.array([2.0**53, 2.0**53 - gap])
+        ratio = npo.exp(-gap)
+        expected = npo.array([1.0, ratio]) / (1.0 + ratio)
+        assert special.logsumexp(x) == x[0]
+        npo.testing.assert_allclose(grad(special.logsumexp)(x), expected, rtol=1e-15, atol=0)
+        jvp = make_jvp(special.logsumexp)(x)
+        npo.testing.assert_allclose([jvp(v)[1] for v in npo.eye(2)], expected, rtol=1e-15, atol=0)
+
+    @pytest.mark.parametrize("keepdims", [False, True])
+    def test_logsumexp_derivatives_with_weighted_axes_at_large_offset(keepdims):
+        x = npo.broadcast_to(npo.array([2.0**53, 2.0**53, 2.0**1000]), (2, 3, 3))
+        weights = npo.array([[1.0, 3.0, 0.0], [2.0, 2.0, 0.0]])
+        weights = weights[:, None, :]
+        expected = npo.broadcast_to(weights / 8.0, x.shape)
+
+        def f(a):
+            return np.sum(special.logsumexp(a, axis=(0, -1), b=weights, keepdims=keepdims))
+
+        direction = npo.arange(x.size).reshape(x.shape).astype(float)
+        npo.testing.assert_allclose(grad(f)(x), expected, rtol=1e-15, atol=0)
+        npo.testing.assert_allclose(make_jvp(f)(x)(direction)[1], npo.sum(expected * direction))
 
     ### Signal ###
     def test_convolve_generalization():

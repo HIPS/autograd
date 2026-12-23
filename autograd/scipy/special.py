@@ -3,6 +3,7 @@ import scipy.special
 import autograd.numpy as np
 from autograd.extend import defjvp, defvjp, primitive
 from autograd.numpy.numpy_vjps import repeat_to_match_shape, unbroadcast_f
+from autograd.tracer import getval
 
 ### Beta function ###
 beta = primitive(scipy.special.beta)
@@ -120,13 +121,32 @@ defvjp(expit, lambda ans, x: lambda g: g * ans * (1 - ans))
 logsumexp = primitive(scipy.special.logsumexp)
 
 
+def logsumexp_weights(x, axis, b):
+    if b is None:
+        b = 1.0
+    # Exclude zero-weight terms from the shift, as scipy.special.logsumexp does.
+    if not np.isscalar(b):
+        x = np.where(np.asarray(b) != 0, x, -np.inf)
+    # The weights are invariant under a common real shift of each reduction.
+    # Keep the shift outside the trace so it need not be differentiated at ties.
+    real_x = np.real(getval(x))
+    if isinstance(axis, tuple) and axis:
+        # SciPy accepts tuple axes on scalars by promoting them to one dimension.
+        real_x = np.atleast_1d(real_x)
+    shift = np.max(real_x, axis=axis, keepdims=True, initial=-np.inf)
+    centered = x - np.where(np.isfinite(shift), shift, 0)
+    centered_ans = logsumexp(centered, axis=axis, b=b, keepdims=True)
+    return b * np.exp(centered - centered_ans)
+
+
 def make_grad_logsumexp(ans, x, axis=None, b=1.0, keepdims=False):
     shape, dtype = np.shape(x), np.result_type(x)
 
     def vjp(g):
         g_repeated, _ = repeat_to_match_shape(g, shape, dtype, axis, keepdims)
-        ans_repeated, _ = repeat_to_match_shape(ans, shape, dtype, axis, keepdims)
-        return g_repeated * b * np.exp(x - ans_repeated)
+        result = g_repeated * logsumexp_weights(x, axis, b)
+        # SciPy can promote scalar inputs to one dimension with keepdims=True.
+        return np.sum(result) if shape == () else result
 
     return vjp
 
@@ -135,13 +155,7 @@ defvjp(logsumexp, make_grad_logsumexp)
 
 
 def fwd_grad_logsumexp(g, ans, x, axis=None, b=1.0, keepdims=False):
-    if not keepdims:
-        if isinstance(axis, int):
-            ans = np.expand_dims(ans, axis)
-        elif isinstance(axis, tuple):
-            for ax in sorted(axis):
-                ans = np.expand_dims(ans, ax)
-    return np.sum(g * b * np.exp(x - ans), axis=axis, keepdims=keepdims)
+    return np.sum(g * logsumexp_weights(x, axis, b), axis=axis, keepdims=keepdims)
 
 
 defjvp(logsumexp, fwd_grad_logsumexp)
