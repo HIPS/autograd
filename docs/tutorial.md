@@ -136,6 +136,32 @@ The input can be a scalar, complex number, vector, tuple, a tuple of vectors, a 
 When using the `grad` function, the output must be a scalar, but the functions `elementwise_grad` and `jacobian` allow gradients of vectors.
 
 
+## Inspecting intermediate gradients
+
+Use `register_hook(value, callback)` inside a differentiated function to observe
+the reverse-mode gradient of an intermediate value:
+
+```python
+import autograd.numpy as np
+from autograd import grad, register_hook
+
+
+def loss(x):
+    y = x**2
+    register_hook(y, lambda g: print("gradient of y:", g))
+    return np.sum(y**2)
+
+
+grad(loss)(np.array([1.0, 2.0]))
+# gradient of y: [2. 8.]
+```
+
+The callback receives the accumulated gradient when the backward pass reaches
+that node. Its return value is ignored, and it must not mutate the gradient.
+Hooks belong to the current computation graph, run in registration order on
+each backward pass, and do nothing for untraced values or forward-mode nodes.
+When differentiating gradients, the callback may receive a traced value.
+
 ## Working with array-like containers, such as Xarray
 
 Autograd interoperates with array-like containers that implement NumPy's [`__array_ufunc__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_ufunc__) protocol, such as [`xarray.DataArray`](https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html).

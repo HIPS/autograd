@@ -1,4 +1,5 @@
 from autograd.core import primitive_with_deprecation_warnings as primitive
+from autograd.core import register_hook
 
 from .builtins import dict, isinstance, list, tuple, type
 from .differential_operators import (
