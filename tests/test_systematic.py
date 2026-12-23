@@ -1,9 +1,12 @@
 import operator as op
 
+import numpy as onp
+import pytest
 from numpy_utils import binary_ufunc_check, binary_ufunc_check_no_same_args, stat_check, unary_ufunc_check
 
 import autograd.numpy as np
 import autograd.numpy.random as npr
+from autograd import grad, jacobian, make_jvp, make_vjp
 from autograd.test_util import combo_check
 
 npr.seed(0)
@@ -200,6 +203,118 @@ def test_logaddexp():
 
 def test_logaddexp2():
     binary_ufunc_check(np.logaddexp2, test_complex=False)
+
+
+@pytest.mark.parametrize("fun, exp_minus_one", [(np.logaddexp, onp.exp(-1.0)), (np.logaddexp2, 0.5)])
+@pytest.mark.parametrize("gap", [0.0, 1.0])
+def test_logaddexp_derivatives_at_large_offset(fun, exp_minus_one, gap):
+    x = onp.array([2.0**53, 2.0**53 - gap])
+    ratio = exp_minus_one if gap else 1.0
+    expected = onp.array([1.0, ratio]) / (1.0 + ratio)
+    f = lambda values: fun(values[0], values[1])
+
+    # The primal rounds to the larger input in these cases.
+    assert f(x) == x[0]
+    onp.testing.assert_allclose(grad(f)(x), expected, rtol=1e-15, atol=0)
+    jvp = make_jvp(f)(x)
+    onp.testing.assert_allclose([jvp(v)[1] for v in onp.eye(2)], expected, rtol=1e-15, atol=0)
+
+
+@pytest.mark.parametrize("fun", [np.logaddexp, np.logaddexp2])
+@pytest.mark.parametrize("dtype", [onp.float16, onp.float32, onp.float64])
+@pytest.mark.parametrize("shape", [(), (2,)])
+def test_logaddexp_derivative_dtype(fun, dtype, shape):
+    x = onp.full(shape, 1.0, dtype=dtype)
+    y = onp.full(shape, 2.0, dtype=dtype)
+    for f, value in ((lambda a: fun(a, y), x), (lambda b: fun(x, b), y)):
+        direction = onp.ones_like(value)
+        _, tangent = make_jvp(f)(value)(direction)
+        adjoint, _ = make_vjp(f)(value)
+        assert tangent.dtype == dtype
+        assert adjoint(direction).dtype == dtype
+
+
+@pytest.mark.parametrize("fun, exp", [(np.logaddexp, onp.exp), (np.logaddexp2, onp.exp2)])
+@pytest.mark.parametrize("swap", [False, True])
+def test_logaddexp_derivatives_mixed_dtype(fun, exp, swap):
+    # Casting the float64 operand to float32 would round both differences to zero.
+    x = onp.full(2, 2.0**24, dtype=onp.float32)
+    y = onp.array([2.0**24 + 1.0, 2.0**24 - 0.5], dtype=onp.float64)
+    if swap:
+        x, y = y, x
+    cotangent = onp.array([0.5, -2.0], dtype=onp.float64)
+
+    for f, value, other in ((lambda a: fun(a, y), x, y), (lambda b: fun(x, b), y, x)):
+        weights = 1.0 / (1.0 + exp(other - value))
+        direction = onp.array([2.0, -0.5], dtype=value.dtype)
+        primal, tangent = make_jvp(f)(value)(direction)
+        adjoint, _ = make_vjp(f)(value)
+        pullback = adjoint(cotangent)
+
+        assert primal.dtype == tangent.dtype == pullback.dtype == onp.float64
+        onp.testing.assert_allclose(tangent, direction * weights, rtol=1e-15, atol=0)
+        onp.testing.assert_allclose(pullback, cotangent * weights, rtol=1e-15, atol=0)
+
+
+@pytest.mark.parametrize("fun", [np.logaddexp, np.logaddexp2])
+@pytest.mark.parametrize("dtype", [onp.float16, onp.float32, onp.float64])
+def test_logaddexp_derivatives_at_infinity(fun, dtype):
+    x = onp.array([-onp.inf, 0, onp.inf], dtype=dtype)[:, None]
+    y = x.T.copy()
+    x_weights = onp.array([[0.5, 0, 0], [1, 0.5, 0], [1, 1, 0.5]], dtype=dtype)
+    y_weights = x_weights.T
+    cotangent = onp.arange(1, 10, dtype=dtype).reshape(3, 3)
+
+    with onp.errstate(all="raise"):
+        _, x_jvp = make_jvp(lambda a: fun(a, y))(x)(onp.ones_like(x))
+        _, y_jvp = make_jvp(lambda b: fun(x, b))(y)(onp.ones_like(y))
+        x_vjp, _ = make_vjp(lambda a: fun(a, y))(x)
+        y_vjp, _ = make_vjp(lambda b: fun(x, b))(y)
+        x_adjoint = x_vjp(cotangent)
+        y_adjoint = y_vjp(cotangent)
+
+    assert x_jvp.dtype == y_jvp.dtype == x_adjoint.dtype == y_adjoint.dtype == dtype
+    onp.testing.assert_array_equal(x_jvp, x_weights)
+    onp.testing.assert_array_equal(y_jvp, y_weights)
+    onp.testing.assert_array_equal(x_adjoint, onp.sum(cotangent * x_weights, axis=1, keepdims=True))
+    onp.testing.assert_array_equal(y_adjoint, onp.sum(cotangent * y_weights, axis=0, keepdims=True))
+
+
+@pytest.mark.parametrize("fun", [np.logaddexp, np.logaddexp2])
+@pytest.mark.parametrize("other", [-onp.inf, 0.0, onp.inf, onp.nan])
+def test_logaddexp_derivatives_propagate_nan(fun, other):
+    values = onp.array([onp.nan, other])
+    f = lambda x: fun(x[0], x[1])
+    # NumPy can signal an invalid operation in the primal for NaN inputs.
+    with onp.errstate(invalid="ignore"):
+        onp.testing.assert_array_equal(grad(f)(values), [onp.nan, onp.nan])
+        assert onp.isnan(jacobian(grad(f))(values)).all()
+        gradient_jvp = make_jvp(grad(f))(values)
+        jvp = make_jvp(f)(values)
+        for direction in onp.eye(2):
+            assert onp.isnan(jvp(direction)[1])
+            assert onp.isnan(gradient_jvp(direction)[1]).all()
+
+
+@pytest.mark.parametrize("fun", [np.logaddexp, np.logaddexp2])
+@pytest.mark.parametrize("dtype", [onp.float32, onp.float64])
+@pytest.mark.parametrize("swap", [False, True])
+@pytest.mark.parametrize("infinite", [False, True])
+def test_logaddexp_derivatives_extreme_difference(fun, dtype, swap, infinite):
+    maximum = onp.finfo(dtype).max
+    values = onp.array([-onp.inf if infinite else -maximum, maximum], dtype=dtype)
+    if swap:
+        values = values[::-1].copy()
+    expected = onp.array([1.0, 0.0] if swap else [0.0, 1.0], dtype=dtype)
+    f = lambda x: fun(x[0], x[1])
+    with onp.errstate(over="ignore", invalid="ignore"):
+        onp.testing.assert_array_equal(grad(f)(values), expected)
+        jvp = make_jvp(f)(values)
+        onp.testing.assert_array_equal([jvp(v)[1] for v in onp.eye(2, dtype=dtype)], expected)
+        onp.testing.assert_array_equal(jacobian(grad(f))(values), onp.zeros((2, 2)))
+        gradient_jvp = make_jvp(grad(f))(values)
+        for direction in onp.eye(2, dtype=dtype):
+            onp.testing.assert_array_equal(gradient_jvp(direction)[1], onp.zeros(2))
 
 
 def test_remainder():
