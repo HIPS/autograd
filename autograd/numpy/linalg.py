@@ -154,7 +154,8 @@ def norm_jvp(g, ans, x, ord=None, axis=None, keepdims=False, **kwargs):
         elif not (ord is None or ord > 1):
             raise NotImplementedError(f"Gradient of norm not implemented for ord={ord}")
 
-    contract = partial(anp.sum, axis=axis, keepdims=keepdims)
+    def contract(a):
+        return anp.real(anp.sum(a, axis=axis, keepdims=keepdims))
 
     if ord == "nuc":
         if axis is None:
