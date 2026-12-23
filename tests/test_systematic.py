@@ -1,5 +1,6 @@
 import operator as op
 
+import numpy as onp
 from numpy_utils import binary_ufunc_check, binary_ufunc_check_no_same_args, stat_check, unary_ufunc_check
 
 import autograd.numpy as np
