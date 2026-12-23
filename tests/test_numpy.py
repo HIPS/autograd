@@ -828,6 +828,20 @@ def test_where():
     check_grads(fun)(A, B)
 
 
+@pytest.mark.parametrize("cond_shape", [(), (4, 1), (4, 5)])
+def test_where_broadcasting(cond_shape):
+    cond = np.arange(np.prod(np.array(cond_shape, dtype=int))).reshape(cond_shape) % 2 == 0
+    args = [0.6, npr.randn(5), npr.randn(4, 1), npr.randn(4, 5), 0.6 + 0.3j]
+    combo_check(np.where, (1, 2))([cond], args, args)
+
+
+def test_where_broadcast_scalar_grad():
+    # See https://github.com/HIPS/autograd/issues/396
+    cond = np.array([True, False, True])
+    assert grad(lambda a: np.sum(np.where(cond, a, 0.0)))(10.0) == 2.0
+    assert grad(lambda b: np.sum(np.where(cond, 0.0, b)))(10.0) == 1.0
+
+
 def test_squeeze_func():
     A = npr.randn(5, 1, 4)
 
