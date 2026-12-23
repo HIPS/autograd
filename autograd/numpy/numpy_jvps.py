@@ -183,12 +183,10 @@ def forward_grad_np_var(g, ans, x, axis=None, ddof=0, keepdims=False, where=None
     mask = reduction_mask(where, anp.shape(x))
     if mask is not None:
         num_reps = anp.sum(mask, axis=axis, keepdims=keepdims)
-        x_minus_mean = anp.conj(x - anp.mean(x, axis=axis, keepdims=True, where=where))
-        return (
-            2.0
-            * anp.sum(anp.real(g * x_minus_mean) * mask, axis=axis, keepdims=keepdims)
-            / (num_reps - ddof)
-        )
+        mean = anp.mean(x, axis=axis, keepdims=True, where=where)
+        x_minus_mean = anp.conj(anp.where(mask, x - mean, 0.0))
+        g = anp.where(mask, g, 0.0)
+        return 2.0 * anp.sum(anp.real(g * x_minus_mean), axis=axis, keepdims=keepdims) / (num_reps - ddof)
 
     if axis is None:
         num_reps = anp.size(g)
@@ -208,10 +206,12 @@ def forward_grad_np_std(g, ans, x, axis=None, ddof=0, keepdims=False, where=None
     mask = reduction_mask(where, anp.shape(x))
     if mask is not None:
         num_reps = anp.sum(mask, axis=axis, keepdims=keepdims)
-        x_minus_mean = anp.conj(x - anp.mean(x, axis=axis, keepdims=True, where=where))
-        return anp.sum(anp.real(g * x_minus_mean) * mask, axis=axis, keepdims=keepdims) / (
-            (num_reps - ddof) * ans
-        )
+        mean = anp.mean(x, axis=axis, keepdims=True, where=where)
+        x_minus_mean = anp.conj(anp.where(mask, x - mean, 0.0))
+        g = anp.where(mask, g, 0.0)
+        # A valid singleton selection has an identically zero standard deviation.
+        ans = anp.where((num_reps == 1) & (ans == 0), 1.0, ans)
+        return anp.sum(anp.real(g * x_minus_mean), axis=axis, keepdims=keepdims) / ((num_reps - ddof) * ans)
 
     if axis is None:
         num_reps = anp.size(g)

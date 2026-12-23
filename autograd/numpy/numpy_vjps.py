@@ -519,8 +519,9 @@ def grad_np_var(ans, x, axis=None, ddof=0, keepdims=False, where=None, **kwargs)
             x_minus_mean = anp.conj(x - anp.mean(x, axis=axis, keepdims=True))
             return 2.0 * g_repeated * x_minus_mean / (num_reps - ddof)
         num_reps = anp.sum(mask, axis=axis, keepdims=True)
-        x_minus_mean = anp.conj(x - anp.mean(x, axis=axis, keepdims=True, where=where))
-        return 2.0 * g_repeated * x_minus_mean * mask / (num_reps - ddof)
+        mean = anp.mean(x, axis=axis, keepdims=True, where=where)
+        x_minus_mean = anp.conj(anp.where(mask, x - mean, 0.0))
+        return 2.0 * g_repeated * x_minus_mean / (num_reps - ddof)
 
     return vjp
 
@@ -544,10 +545,15 @@ def grad_np_std(ans, x, axis=None, ddof=0, keepdims=False, where=None, **kwargs)
             g_repeated, num_reps = repeat_to_match_shape(g / ans, shape, dtype, axis, keepdims)
             x_minus_mean = anp.conj(x - anp.mean(x, axis=axis, keepdims=True))
             return g_repeated * x_minus_mean / (num_reps - ddof)
+        count = anp.sum(mask, axis=axis, keepdims=keepdims)
+        # Replace the denominator only for valid singleton selections, not for
+        # other zero standard deviations or invalid degrees of freedom.
+        safe_ans = anp.where((count == 1) & (ans == 0), 1.0, ans)
+        g_repeated, _ = repeat_to_match_shape(g / safe_ans, shape, dtype, axis, keepdims)
         num_reps = anp.sum(mask, axis=axis, keepdims=True)
-        g_repeated, _ = repeat_to_match_shape(g / ans, shape, dtype, axis, keepdims)
-        x_minus_mean = anp.conj(x - anp.mean(x, axis=axis, keepdims=True, where=where))
-        return g_repeated * mask * x_minus_mean / (num_reps - ddof)
+        mean = anp.mean(x, axis=axis, keepdims=True, where=where)
+        x_minus_mean = anp.conj(anp.where(mask, x - mean, 0.0))
+        return g_repeated * x_minus_mean / (num_reps - ddof)
 
     return vjp
 
