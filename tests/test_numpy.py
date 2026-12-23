@@ -706,6 +706,30 @@ def test_array_from_arrays_2():
     check_grads(fun)(A)
 
 
+def test_block():
+    def fun(x):
+        return np.block([[np.eye(2), x], [x.T, np.zeros((2, 2))]])
+
+    check_grads(fun)(npr.randn(2, 2))
+
+
+def test_block_nested_list():
+    check_grads(np.block)([[np.arange(2.0)], [np.eye(2)]])
+
+
+def test_block_mixed_rows():
+    check_grads(lambda row: np.block([row, [np.eye(2)]]))([np.arange(2.0)])
+
+
+def test_block_eigh():
+    def fun(x):
+        zeros = np.zeros((2, 2))
+        matrix = np.block([[np.eye(2), zeros], [zeros, x]])
+        return np.sum(np.linalg.eigh(matrix)[0])
+
+    assert np.allclose(grad(fun)(np.diag([2.0, 3.0])), np.eye(2))
+
+
 def test_len():
     def fun(x):
         assert len(x) == 3

@@ -5,6 +5,7 @@ from numpy._core.einsumfunc import _parse_einsum_input
 
 from autograd import builtins
 from autograd.extend import notrace_primitive, primitive
+from autograd.tracer import getval as _getval
 
 numpy_version = _np.__version__
 
@@ -68,6 +69,35 @@ def hstack(tup):
     if arrs[0].ndim == 1:
         return concatenate(arrs, 0)
     return concatenate(arrs, 1)
+
+
+def block(arrays):
+    has_boxes = False
+
+    def unbox(part):
+        nonlocal has_boxes
+        if isinstance(part, list):
+            return [unbox(item) for item in part]
+        value = _getval(part)
+        if value is not part:
+            has_boxes = True
+        return value
+
+    values = unbox(arrays)
+    if not has_boxes:
+        return _np.block(arrays)
+
+    # Use unboxed values only for layout, then concatenate the original traced parts.
+    from numpy._core.shape_base import _block_setup
+
+    _, list_ndim, result_ndim, _ = _block_setup(values)
+
+    def assemble(parts, depth):
+        if depth == 0:
+            return array(parts, ndmin=result_ndim, copy=None if list_ndim else True)
+        return concatenate([assemble(part, depth - 1) for part in parts], axis=-depth)
+
+    return assemble(arrays, list_ndim)
 
 
 def column_stack(tup):
