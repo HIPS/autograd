@@ -226,8 +226,8 @@ defvjp(anp.angle, lambda ans, x: lambda g: match_complex(x, g * anp.conj(x * 1j)
 defvjp(
     anp.where,
     None,
-    lambda ans, c, x=None, y=None: lambda g: anp.where(c, g, anp.zeros(g.shape)),
-    lambda ans, c, x=None, y=None: lambda g: anp.where(c, anp.zeros(g.shape), g),
+    lambda ans, c, x=None, y=None: unbroadcast_f(x, lambda g: anp.where(c, g, anp.zeros(g.shape))),
+    lambda ans, c, x=None, y=None: unbroadcast_f(y, lambda g: anp.where(c, anp.zeros(g.shape), g)),
 )
 defvjp(
     anp.cross,
@@ -823,8 +823,6 @@ def grad_sort(ans, x, axis=-1, kind="quicksort", order=None):
 
 
 defvjp(anp.sort, grad_sort)
-if onp.lib.NumpyVersion(onp.__version__) < "2.0.0":
-    defvjp(anp.msort, grad_sort)  # Until multi-D is allowed, these are the same.
 
 
 def grad_partition(ans, x, kth, axis=-1, kind="introselect", order=None):
@@ -887,7 +885,7 @@ def grad_einsum(argnum, ans, operands_, kwargs):
                 new_operands = (g,) + rest_of_ops
 
             new_subscripts = new_input_subs + "->" + subs_wrt
-            return unbroadcast(anp.einsum(new_subscripts, *new_operands), result_meta)
+            result = unbroadcast(anp.einsum(new_subscripts, *new_operands), result_meta)
         else:  # using (op0, sublist0, op1, sublist1, ..., sublistout) convention
             if len(operands) % 2 == 0:
                 raise NotImplementedError("Need sublistout argument")
@@ -895,7 +893,12 @@ def grad_einsum(argnum, ans, operands_, kwargs):
             rest_of_ops = (
                 [operands[-1]] + operands[:argnum] + operands[(argnum + 2) : -1] + [operands[argnum + 1]]
             )
-            return unbroadcast_einsum(anp.einsum(g, *rest_of_ops), result_meta, operands[argnum + 1])
+            result = unbroadcast_einsum(anp.einsum(g, *rest_of_ops), result_meta, operands[argnum + 1])
+
+        # Only the differentiated operand may have supplied the full extent of a contracted label.
+        if anp.shape(result) != result_meta[0]:
+            result = anp.broadcast_to(result, result_meta[0])
+        return result
 
     return vjp
 
@@ -941,14 +944,9 @@ def unbroadcast_f(target, f):
 
 
 def unbroadcast_einsum(x, target_meta, subscript):
-    if Ellipsis not in subscript:
-        return x
-    elif subscript[0] == Ellipsis:
-        return unbroadcast(x, target_meta, 0)
-    elif subscript[-1] == Ellipsis:
-        return unbroadcast(x, target_meta, -1)
-    else:
-        return unbroadcast(x, target_meta, subscript.index(Ellipsis))
+    # Ellipsis dimensions align from the right. Extra axes start where the ellipsis appears.
+    broadcast_idx = next((i for i, label in enumerate(subscript) if label is Ellipsis), 0)
+    return unbroadcast(x, target_meta, broadcast_idx)
 
 
 def balanced_eq(x, z, y):

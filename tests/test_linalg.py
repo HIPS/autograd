@@ -1,6 +1,5 @@
 from functools import partial
 
-import numpy as onp
 import pytest
 
 import autograd.numpy as np
@@ -118,10 +117,7 @@ def test_solve_arg1_3d():
     D = 4
     A = npr.randn(D + 1, D, D) + 5 * np.eye(D)
     B = npr.randn(D + 1, D)
-    if onp.lib.NumpyVersion(onp.__version__) < "2.0.0":
-        fun = lambda A: np.linalg.solve(A, B)
-    else:
-        fun = lambda A: np.linalg.solve(A, B[..., None])[..., 0]
+    fun = lambda A: np.linalg.solve(A, B[..., None])[..., 0]
     check_grads(fun)(A)
 
 
@@ -304,6 +300,19 @@ def test_norm_nuclear_axis_complex():
     D = 6
     mat = npr.randn(D, D - 1, D - 2) + 1j * npr.randn(D, D - 1, D - 2)
     check_grads(fun)(mat)
+
+
+@pytest.mark.parametrize(
+    "ord, axis",
+    [(None, None), (None, 1), (None, -1), (3, 1), (None, (0, 2)), ("fro", (0, 2)), ("nuc", (0, 2))],
+)
+def test_norm_keepdims(ord, axis):
+    def fun(x):
+        return np.linalg.norm(x, ord=ord, axis=axis, keepdims=True)
+
+    arr = npr.randn(6, 5, 4)
+    # Order 1 because the jvp of the svd is not implemented
+    check_grads(fun, modes=["fwd", "rev"], order=1)(arr)
 
 
 def test_eigvalh_lower():

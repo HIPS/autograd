@@ -67,10 +67,12 @@ defvjp(inv, grad_inv)
 
 def grad_pinv(ans, x):
     # https://mathoverflow.net/questions/25778/analytical-formula-for-numerical-derivative-of-the-matrix-pseudo-inverse
+    # The projector terms depend on the adjoint of the input perturbation.
+    ans_h = anp.conj(T(ans))
     return lambda g: T(
         -_dot(_dot(ans, T(g)), ans)
-        + _dot(_dot(_dot(ans, T(ans)), g), anp.eye(x.shape[-2]) - _dot(x, ans))
-        + _dot(_dot(_dot(anp.eye(ans.shape[-2]) - _dot(ans, x), g), T(ans)), ans)
+        + _dot(_dot(_dot(ans, ans_h), anp.conj(g)), anp.eye(x.shape[-2]) - _dot(x, ans))
+        + _dot(_dot(_dot(anp.eye(ans.shape[-2]) - _dot(ans, x), anp.conj(g)), ans_h), ans)
     )
 
 
@@ -88,7 +90,7 @@ def grad_solve(argnum, ans, a, b):
 defvjp(solve, partial(grad_solve, 0), partial(grad_solve, 1))
 
 
-def norm_vjp(ans, x, ord=None, axis=None, **kwargs):
+def norm_vjp(ans, x, ord=None, axis=None, keepdims=False, **kwargs):
     def check_implemented():
         matrix_norm = (x.ndim == 2 and axis is None) or isinstance(axis, tuple)
 
@@ -98,7 +100,7 @@ def norm_vjp(ans, x, ord=None, axis=None, **kwargs):
         elif not (ord is None or ord > 1):
             raise NotImplementedError(f"Gradient of norm not implemented for ord={ord}")
 
-    if axis is None:
+    if axis is None or keepdims:
         expand = lambda a: a
     elif isinstance(axis, tuple):
         row_axis, col_axis = axis
@@ -144,7 +146,7 @@ def norm_vjp(ans, x, ord=None, axis=None, **kwargs):
 defvjp(_primitive_norm, norm_vjp)
 
 
-def norm_jvp(g, ans, x, ord=None, axis=None, **kwargs):
+def norm_jvp(g, ans, x, ord=None, axis=None, keepdims=False, **kwargs):
     def check_implemented():
         matrix_norm = (x.ndim == 2 and axis is None) or isinstance(axis, tuple)
 
@@ -154,10 +156,7 @@ def norm_jvp(g, ans, x, ord=None, axis=None, **kwargs):
         elif not (ord is None or ord > 1):
             raise NotImplementedError(f"Gradient of norm not implemented for ord={ord}")
 
-    if axis is None:
-        contract = lambda a: anp.sum(a)
-    else:
-        contract = partial(anp.sum, axis=axis)
+    contract = partial(anp.sum, axis=axis, keepdims=keepdims)
 
     if ord == "nuc":
         if axis is None:

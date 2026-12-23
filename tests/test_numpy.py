@@ -63,6 +63,27 @@ def test_dot_with_floats():
 #     check_grads(fun)(vect2, vect3)
 
 
+@pytest.mark.parametrize(
+    "contract",
+    [lambda x, y: np.einsum("ij,ij->", x, y), lambda x, y: np.einsum(x, [0, 1], y, [0, 1], [])],
+)
+def test_einsum_broadcast_contracted_axes(contract):
+    x = np.array([[1.0], [2.0]])
+    y = np.array([[3.0, 4.0, 5.0]])
+    assert np.array_equal(grad(contract, 0)(x, y), [[12.0], [12.0]])
+    assert np.array_equal(grad(contract, 1)(x, y), [[3.0, 3.0, 3.0]])
+
+
+def test_einsum_trailing_ellipsis_broadcast():
+    x = np.arange(1.0, 7.0).reshape(3, 1, 2)
+    y = np.array([[2.0, 3.0]])
+
+    def contract(y):
+        return np.sum(np.einsum(x, [0, Ellipsis], y, [0, Ellipsis], [Ellipsis]))
+
+    assert np.array_equal(grad(contract)(y), [[9.0, 12.0]])
+
+
 def test_outer():
     def fun(x, y):
         return np.outer(x, y)
@@ -809,6 +830,12 @@ def test_var_ddof():
     combo_check(np.var, (0,))([C, D], axis=[None, 1], keepdims=[True, False], ddof=[2])
 
 
+def test_var_std_tuple_axis():
+    E = npr.randn(2, 3, 4)
+    combo_check(np.var, (0,))([E], axis=[(0, 2)], keepdims=[True, False], ddof=[0, 1])
+    combo_check(np.std, (0,))([E], axis=[(0, 2)], keepdims=[True, False], ddof=[0, 1])
+
+
 def test_std_ddof():
     B = npr.randn(3)
     C = npr.randn(3, 4)
@@ -826,6 +853,20 @@ def test_where():
     A = npr.randn(4, 5)
     B = npr.randn(4, 5)
     check_grads(fun)(A, B)
+
+
+@pytest.mark.parametrize("cond_shape", [(), (4, 1), (4, 5)])
+def test_where_broadcasting(cond_shape):
+    cond = np.arange(np.prod(np.array(cond_shape, dtype=int))).reshape(cond_shape) % 2 == 0
+    args = [0.6, npr.randn(5), npr.randn(4, 1), npr.randn(4, 5), 0.6 + 0.3j]
+    combo_check(np.where, (1, 2))([cond], args, args)
+
+
+def test_where_broadcast_scalar_grad():
+    # See https://github.com/HIPS/autograd/issues/396
+    cond = np.array([True, False, True])
+    assert grad(lambda a: np.sum(np.where(cond, a, 0.0)))(10.0) == 2.0
+    assert grad(lambda b: np.sum(np.where(cond, 0.0, b)))(10.0) == 1.0
 
 
 def test_squeeze_func():

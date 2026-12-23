@@ -1,5 +1,3 @@
-import numpy as onp
-
 from autograd.extend import JVPNode, def_linear, defjvp, defjvp_argnum, register_notrace, vspace
 
 from ..util import func
@@ -149,8 +147,8 @@ defjvp(anp.angle, lambda g, ans, x: match_complex(ans, g * anp.conj(x * 1j) / an
 defjvp(
     anp.where,
     None,
-    lambda g, ans, c, x=None, y=None: anp.where(c, g, anp.zeros(anp.shape(g))),
-    lambda g, ans, c, x=None, y=None: anp.where(c, anp.zeros(g.shape), g),
+    lambda g, ans, c, x=None, y=None: anp.where(c, g, anp.zeros_like(ans)),
+    lambda g, ans, c, x=None, y=None: anp.where(c, anp.zeros_like(ans), g),
 )
 
 # ----- Trickier grads -----
@@ -197,7 +195,7 @@ def forward_grad_np_var(g, ans, x, axis=None, ddof=0, keepdims=False, where=None
     elif isinstance(axis, int):
         num_reps = anp.shape(g)[axis]
     elif isinstance(axis, tuple):
-        num_reps = anp.prod(anp.array(np.shape(g))[list(axis)])
+        num_reps = anp.prod(anp.array(anp.shape(g))[list(axis)])
 
     x_minus_mean = anp.conj(x - anp.mean(x, axis=axis, keepdims=True))
     return 2.0 * anp.sum(anp.real(g * x_minus_mean), axis=axis, keepdims=keepdims) / (num_reps - ddof)
@@ -285,8 +283,6 @@ def fwd_grad_sort(g, ans, x, axis=-1, kind="quicksort", order=None):
 
 
 defjvp(anp.sort, fwd_grad_sort)
-if onp.lib.NumpyVersion(onp.__version__) < "2.0.0":
-    defjvp(anp.msort, lambda g, ans, x: fwd_grad_sort(g, ans, x, axis=0))
 
 
 def fwd_grad_partition(g, ans, x, kth, axis=-1, kind="introselect", order=None):
