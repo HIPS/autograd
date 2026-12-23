@@ -750,6 +750,12 @@ defvjp(
 
 def grad_concatenate_args(argnum, ans, axis_args, kwargs):
     axis, args = axis_args[0], axis_args[1:]
+    if axis is None:
+        # The inputs were flattened before being joined.
+        sizes = [anp.size(a) for a in args[:argnum]]
+        start = sum(sizes[:-1])
+        shape = anp.shape(args[argnum - 1])
+        return lambda g: anp.reshape(g[start : start + sizes[-1]], shape)
     sizes = [anp.shape(a)[axis] for a in args[:argnum]]
     start = sum(sizes[:-1])
     idxs = [slice(None)] * ans.ndim
