@@ -4,7 +4,7 @@ import pytest
 
 import autograd.numpy as np
 import autograd.numpy.random as npr
-from autograd import tuple
+from autograd import grad, tuple
 from autograd.test_util import check_grads
 
 npr.seed(1)
@@ -172,8 +172,6 @@ def test_vector_2norm():
 
 
 def test_norm_list_of_boxes():
-    from autograd import grad
-
     # d/dx sqrt(x**2 + (x + 2)**2) at x=0 is 2/sqrt(4) = 1.
     assert grad(lambda x: np.linalg.norm([x, x + 2]))(0.0) == 1.0
     assert grad(lambda x: np.linalg.norm((x, x + 2)))(0.0) == 1.0
@@ -224,7 +222,7 @@ def test_frobenius_norm_axis_complex():
     check_grads(fun)(mat)
 
 
-@pytest.mark.parametrize("ord", range(2, 5))
+@pytest.mark.parametrize("ord", [1.5, 2, 3, 4, np.inf])
 @pytest.mark.parametrize("size", [6])
 def test_vector_norm_ord(size, ord):
     def fun(x):
@@ -234,7 +232,7 @@ def test_vector_norm_ord(size, ord):
     check_grads(fun, modes=["fwd", "rev"])(vec)
 
 
-@pytest.mark.parametrize("ord", range(2, 5))
+@pytest.mark.parametrize("ord", [1.5, 2, 3, 4, np.inf])
 @pytest.mark.parametrize("size", [6])
 def test_vector_norm_ord_complex(size, ord):
     def fun(x):
@@ -242,6 +240,22 @@ def test_vector_norm_ord_complex(size, ord):
 
     vec = npr.randn(size) + 1j * npr.randn(size)
     check_grads(fun)(vec)
+
+
+@pytest.mark.parametrize("ord", [1.5, 3, np.inf])
+def test_vector_norm_ord_zero_entry(ord):
+    def fun(x):
+        return np.linalg.norm(x, ord=ord)
+
+    # Order 1 because the second derivative at zero is infinite for ord < 2
+    check_grads(fun, modes=["fwd", "rev"], order=1)(np.array([0.0, -2.0, 1.0]))
+
+
+def test_vector_norm_inf_ties():
+    # Tied entries share the gradient, as in np.max(np.abs(x))
+    x = np.array([[-2.0, 1.0, 2.0], [0.0, 3.0, -1.0]])
+    norm_grad = grad(lambda x: np.sum(np.linalg.norm(x, ord=np.inf, axis=1)))(x)
+    assert np.allclose(norm_grad, [[-0.5, 0.0, 0.5], [0.0, 1.0, 0.0]])
 
 
 @pytest.mark.parametrize("axis", range(3))
@@ -304,7 +318,17 @@ def test_norm_nuclear_axis_complex():
 
 @pytest.mark.parametrize(
     "ord, axis",
-    [(None, None), (None, 1), (None, -1), (3, 1), (None, (0, 2)), ("fro", (0, 2)), ("nuc", (0, 2))],
+    [
+        (None, None),
+        (None, 1),
+        (None, -1),
+        (3, 1),
+        (np.inf, 1),
+        (np.inf, -1),
+        (None, (0, 2)),
+        ("fro", (0, 2)),
+        ("nuc", (0, 2)),
+    ],
 )
 def test_norm_keepdims(ord, axis):
     def fun(x):
