@@ -165,6 +165,7 @@ diff_methods = [
     "cumprod",
     "cumsum",
     "diagonal",
+    "dot",
     "max",
     "mean",
     "min",
