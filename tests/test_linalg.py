@@ -426,6 +426,15 @@ def test_cholesky_broadcast():
     check_symmetric_matrix_grads(fun)(A)
 
 
+@pytest.mark.parametrize("batch_shape", [(), (3,)])
+def test_cholesky_complex(batch_shape):
+    def fun(A):
+        return np.linalg.cholesky((A + np.conj(T(A))) / 2.0)
+
+    mat = npr.randn(*batch_shape, 4, 4) + 1j * npr.randn(*batch_shape, 4, 4)
+    check_grads(fun)(np.matmul(mat, np.conj(T(mat))) + 4.0 * np.eye(4))
+
+
 def test_cholesky_reparameterization_trick():
     def fun(A):
         rng = np.random.RandomState(0)
