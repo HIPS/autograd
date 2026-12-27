@@ -55,7 +55,21 @@ def add2d(x):
 
 
 defvjp(det, lambda ans, x: lambda g: add2d(g) * add2d(ans) * T(inv(x)))
-defvjp(slogdet, lambda ans, x: lambda g: add2d(g[1]) * T(inv(x)))
+
+
+def grad_slogdet(ans, x):
+    def vjp(g):
+        scale = g[1]
+        if anp.iscomplexobj(x):
+            # For z = tr(inv(x) @ dx), d log|det| = Re(z) and
+            # d sign = 1j * sign * Im(z). Autograd pairs cotangents via Re(g * dy).
+            scale = scale + 1j * anp.imag(g[0] * ans[0])
+        return add2d(scale) * T(inv(x))
+
+    return vjp
+
+
+defvjp(slogdet, grad_slogdet)
 
 
 def grad_inv(ans, x):
