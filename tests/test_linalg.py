@@ -162,6 +162,16 @@ def test_slogdet_3d():
     check_grads(fun)(mat)
 
 
+def test_slogdet_complex():
+    def fun(x):
+        sign, logabsdet = np.linalg.slogdet(x)
+        return tuple((sign, logabsdet))
+
+    mat = np.array([[2 + 1j, 1.0], [1j, 3 - 1j]])
+    check_grads(lambda x: np.linalg.slogdet(x)[0])(mat)
+    check_grads(fun)(np.stack([mat, (1 + 1j) * mat]))
+
+
 def test_vector_2norm():
     def fun(x):
         return np.linalg.norm(x)
