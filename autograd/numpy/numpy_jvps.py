@@ -8,6 +8,7 @@ from .numpy_vjps import (
     dot_adjoint_0,
     dot_adjoint_1,
     match_complex,
+    nansum_mask,
     nograd_functions,
     replace_zero,
     tensordot_adjoint_0,
@@ -158,6 +159,16 @@ defjvp(anp.repeat, "same")
 defjvp(anp.tile, "same")
 defjvp(anp.transpose, "same")
 defjvp(anp.sum, "same")
+
+
+def fwd_grad_np_nansum(g, ans, x, axis=None, dtype=None, out=None, keepdims=False, initial=None, where=True):
+    # Mask by the primal, and let NumPy use the output dtype without overwriting the primal result.
+    tangent = anp.where(nansum_mask(x, where), g, 0)
+    tangent_out = None if out is None else anp.empty_like(ans)
+    return anp.sum(tangent, axis=axis, dtype=dtype, out=tangent_out, keepdims=keepdims)
+
+
+defjvp(anp._primitive_nansum, fwd_grad_np_nansum)
 defjvp(anp._primitive_mean, "same")
 defjvp(
     anp.prod,

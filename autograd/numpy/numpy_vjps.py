@@ -449,6 +449,32 @@ def grad_np_sum(ans, x, axis=None, keepdims=False, dtype=None, **kwargs):
 defvjp(anp.sum, grad_np_sum)
 
 
+def nansum_mask(x, where):
+    # Self-comparison also detects NaNs in object arrays, for which isnan is not defined.
+    return anp.logical_and(anp.equal(x, x), where)
+
+
+def grad_np_nansum(ans, x, axis=None, dtype=None, out=None, keepdims=False, initial=None, where=True):
+    mask = nansum_mask(x, where)
+    expand = axis is not None and anp.ndim(ans) < anp.ndim(x)
+    input_dtype = anp.result_type(x)
+    complex_sum = input_dtype.kind == "c" and (dtype is None or onp.dtype(dtype).kind == "c")
+
+    def vjp(g):
+        if not complex_sum and anp.iscomplexobj(g):
+            g = anp.real(g)
+        if input_dtype.kind in "fc" and anp.result_type(g) != input_dtype:
+            g = anp.array(g, dtype=input_dtype)
+        if expand:
+            g = anp.expand_dims(g, axis)
+        return anp.where(mask, g, 0)
+
+    return vjp
+
+
+defvjp(anp._primitive_nansum, grad_np_nansum)
+
+
 def grad_np_mean(ans, x, axis=None, keepdims=False, **kwargs):
     shape, dtype = anp.shape(x), anp.result_type(x)
 
