@@ -3,12 +3,20 @@ from functools import partial
 import numpy.linalg as npla
 
 from autograd import builtins
-from autograd.extend import defjvp, defvjp
+from autograd.extend import def_linear, defjvp, defvjp
 
 from . import numpy_wrapper as anp
+from .numpy_vjps import matmul_vjp_0, matmul_vjp_1
 from .numpy_wrapper import wrap_namespace
 
 wrap_namespace(npla.__dict__, globals())
+
+# The Array API functions in numpy.linalg are distinct from the top-level
+# NumPy functions. Keep matrices boxed through products and batched transposes.
+defvjp(matmul, matmul_vjp_0, matmul_vjp_1)
+def_linear(matmul)
+defvjp(matrix_transpose, lambda ans, x: matrix_transpose)
+def_linear(matrix_transpose)
 
 
 # Store the primitive-wrapped norm for internal use; see numpy_wrapper.mean

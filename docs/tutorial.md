@@ -136,6 +136,31 @@ The input can be a scalar, complex number, vector, tuple, a tuple of vectors, a 
 When using the `grad` function, the output must be a scalar, but the functions `elementwise_grad` and `jacobian` allow gradients of vectors.
 
 
+## Using an input's array namespace
+
+Code that selects an array namespace from its input can use Autograd's
+linear algebra and Fourier transform rules while tracing. For example,
+this function uses NumPy on a regular array and Autograd's solve rule
+when differentiating with respect to the matrix:
+
+```python
+import numpy as np
+from autograd import grad
+
+
+def total_solution(a):
+    xp = a.__array_namespace__()
+    return xp.sum(xp.linalg.solve(a, xp.ones(a.shape[-1])))
+
+
+a = np.array([[3.0, 1.0], [1.0, 2.0]])
+gradient = grad(total_solution)(a)
+```
+
+The namespace also exposes operations such as `xp.fft.rfft`. The same
+derivative limitations as in `autograd.numpy.linalg` and `autograd.numpy.fft`
+apply. Array API support is partial.
+
 ## Working with array-like containers, such as Xarray
 
 Autograd interoperates with array-like containers that implement NumPy's [`__array_ufunc__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_ufunc__) protocol, such as [`xarray.DataArray`](https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html).

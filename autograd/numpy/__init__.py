@@ -7,6 +7,32 @@ from . import fft, linalg, numpy_boxes, numpy_jvps, numpy_vjps, numpy_vspaces, n
 from .numpy_wrapper import *
 from .numpy_wrapper import numpy_version as __version__
 
+
+def _namespace_extension(module, wrapped):
+    """Expose differentiated operations and keep NumPy's other public helpers."""
+    from types import ModuleType
+
+    from autograd.core import primitive_jvps, primitive_vjps
+    from autograd.tracer import trace_primitives_map
+
+    extension = ModuleType(wrapped.__name__, module.__doc__)
+    for name in module.__all__:
+        original = getattr(module, name)
+        primitive = trace_primitives_map.get(original)
+        # Wrapping an entire module would turn composites like matrix_power
+        # into primitives without derivative rules. They can operate on boxes.
+        if primitive in primitive_vjps or primitive in primitive_jvps:
+            setattr(extension, name, getattr(wrapped, name))
+        else:
+            setattr(extension, name, original)
+    return extension
+
+
+# ArrayBox.__array_namespace__ returns numpy_wrapper. Without these bindings
+# its copy of NumPy's lazy __getattr__ returns the unwrapped submodules.
+numpy_wrapper.linalg = _namespace_extension(_np.linalg, linalg)
+numpy_wrapper.fft = _namespace_extension(_np.fft, fft)
+
 _original_where = numpy_wrapper.where
 
 
