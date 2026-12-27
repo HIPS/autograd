@@ -5,6 +5,9 @@ from numpy._core.einsumfunc import _parse_einsum_input
 
 from autograd import builtins
 from autograd.extend import notrace_primitive, primitive
+from autograd.tracer import getval as _getval
+from autograd.tracer import isbox as _isbox
+from autograd.wrap_util import wraps as _wraps
 
 numpy_version = _np.__version__
 
@@ -197,6 +200,23 @@ def parse_einsum_input(*args):
 
 # Wrapped above
 _astype = astype
+
+
+_primitive_nansum = nansum
+
+
+@_wraps(_primitive_nansum)
+def nansum(a, axis=None, dtype=None, out=None, *args, **kwargs):
+    # Primitives only trace positional arguments, even when the caller passes a=.
+    if isinstance(a, builtins.SequenceBox):
+        a = array(a)
+    elif isinstance(a, (tuple, list)):
+        values = _np.asarray(a)
+        a = array(a) if values.dtype == _np.dtype("O") else values
+    # Preserve the original NaN locations if the output overlaps the traced input.
+    if out is not None and _isbox(a) and _np.may_share_memory(_getval(a), out):
+        a = array(a)
+    return _primitive_nansum(a, axis, dtype, out, *args, **kwargs)
 
 
 # Store the primitive-wrapped mean for internal use

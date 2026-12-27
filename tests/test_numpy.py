@@ -5,7 +5,7 @@ from numpy_utils import combo_check
 
 import autograd.numpy as np
 import autograd.numpy.random as npr
-from autograd import grad
+from autograd import grad, make_jvp, make_vjp
 from autograd.test_util import check_grads
 
 npr.seed(1)
@@ -174,6 +174,86 @@ def test_sum_with_axis_tuple():
 
     mat = npr.randn(10, 11, 7)
     check_grads(fun)(mat)
+
+
+def test_nansum():
+    x = np.array([1.0, 2.0, np.nan])
+    assert np.array_equal(grad(np.nansum)(x), [1.0, 1.0, 0.0])
+    assert make_jvp(np.nansum)(x)(np.array([1.0, 2.0, 4.0])) == (3.0, 3.0)
+
+
+@pytest.mark.parametrize("keepdims", [True, False])
+def test_nansum_masked_slices(keepdims):
+    x = np.array([[1, np.nan, 2], [np.nan, np.nan, np.nan], [3, -4, 5]], dtype=np.float32)
+    mask = np.array([[True, True, False]])
+
+    def fun(a):
+        return np.nansum(a, -1, np.float64, None, keepdims, initial=7.0, where=mask)
+
+    vjp, ans = make_vjp(fun)(x)
+    shape = (3, 1) if keepdims else (3,)
+    assert np.array_equal(ans, np.array([8.0, 7.0, 6.0]).reshape(shape))
+    dx = vjp(np.array([2.0, np.inf, 4.0]).reshape(shape))
+    assert dx.dtype == x.dtype
+    assert np.array_equal(dx, [[2, 0, 0], [0, 0, 0], [4, 4, 0]])
+
+    tangent = np.array([[1, np.inf, np.nan], [4, 5, 6], [7, 8, np.nan]], dtype=x.dtype)
+    _, dy = make_jvp(fun)(x)(tangent)
+    assert dy.dtype == ans.dtype
+    assert np.array_equal(dy, np.array([1.0, 0.0, 15.0]).reshape(shape))
+
+
+def test_nansum_tuple_axes():
+    x = np.arange(24.0).reshape(2, 3, 4).T
+    x[0, 0, 0] = np.nan
+    check_grads(lambda a: np.nansum(a=a, axis=(0, -1), where=[True, False]))(x)
+
+
+@pytest.mark.parametrize(
+    ("x", "axis"),
+    [
+        (np.nan, 0),
+        (np.empty((2, 0)), -1),
+        (np.array([1.0, np.nan]), ()),
+        (np.array([1 + 2j, complex(3, np.nan)]), None),
+    ],
+)
+def test_nansum_gradients(x, axis):
+    check_grads(lambda a: np.nansum(a, axis=axis))(x)
+
+
+def test_nansum_nonfinite_inputs_and_tangents():
+    x = np.array([np.inf, np.nan, 2.0])
+    assert np.array_equal(grad(np.nansum)(x), [1, 0, 1])
+    assert np.isnan(make_jvp(np.nansum)(x)(np.array([1.0, 2.0, np.nan]))[1])
+
+
+def test_nansum_out():
+    x = np.array([1.0, np.nan, 3.0, -1.0], dtype=np.float32)
+    out = np.empty((), dtype=np.float64)
+    tangent = np.array([1e8, 6.0, 1.0, -1e8], dtype=x.dtype)
+    ans, dy = make_jvp(lambda a: np.nansum(a, out=out))(x)(tangent)
+    assert ans is out and out == 3.0
+    assert dy.dtype == out.dtype and dy == 1.0
+
+
+def test_nansum_complex_accumulator_real_input():
+    vjp, _ = make_vjp(lambda a: np.nansum(a, dtype=np.complex128))(np.array([1.0, np.nan]))
+    dx = vjp(2.0 + 3.0j)
+    assert np.isrealobj(dx)
+    assert np.array_equal(dx, [2.0, 0.0])
+
+
+def test_nansum_overlapping_out():
+    x = np.array([[np.nan, 2.0], [3.0, np.nan]])
+    vjp, ans = make_vjp(lambda a: np.nansum(a, axis=1, out=x[:, 0]))(x)
+    assert np.array_equal(ans, [2.0, 3.0])
+    assert np.array_equal(vjp(np.array([1.0, 2.0])), [[0.0, 1.0], [2.0, 0.0]])
+
+
+def test_nansum_sequences():
+    assert np.array_equal(grad(np.nansum)([1.0, np.nan]), [1.0, 0.0])
+    assert grad(lambda x: np.nansum([x, 2 * x], where=[False, True]))(1.0) == 2.0
 
 
 def test_plain_numpy_reductions_on_box():
