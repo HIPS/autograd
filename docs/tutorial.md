@@ -313,8 +313,10 @@ can also use `holomorphic_grad` with a complex input:
 import autograd.numpy as np
 from autograd import grad, holomorphic_grad
 
+
 def wave(z):
     return np.exp(1j * z)
+
 
 t = 0.4
 d_real = grad(lambda t: np.real(wave(t)))(t)
