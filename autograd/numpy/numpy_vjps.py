@@ -138,12 +138,14 @@ defvjp(
 )
 defvjp(
     anp.power,
-    # At x == 0, non-unit exponents would otherwise evaluate 0 ** negative as
-    # infinity and turn a downstream zero gradient (e.g. x * sqrt(x)) into nan.
-    # Use exponent 1 there (gradient 0), but keep exponent 0 for y == 1.
+    # Avoid 0 * inf only when a zero cotangent meets a singular zero base.
     lambda ans, x, y: unbroadcast_f(
         x,
-        lambda g: g * y * x ** anp.where(x != 0, anp.where(y, y - 1, 1.0), anp.where(y == 1, 0.0, 1.0)),
+        lambda g: (
+            g
+            * y
+            * anp.where((x == 0) & (g == 0) & (anp.real(y) < 1) & (y != 0), 1, x) ** anp.where(y, y - 1, 1.0)
+        ),
     ),
     lambda ans, x, y: unbroadcast_f(y, lambda g: g * anp.log(replace_zero(x, 1.0)) * ans),
 )
