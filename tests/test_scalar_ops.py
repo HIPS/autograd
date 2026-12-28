@@ -143,6 +143,14 @@ def test_power_arg0():
     assert grad(grad(fun))(0.0) == 0.0
 
 
+def test_power_zero_base():
+    # A zero base with a fractional exponent must not turn a downstream zero
+    # gradient into nan (c.f. #581), and the linear case keeps its gradient.
+    assert grad(lambda x: x * x**0.5)(0.0) == 0.0
+    assert grad(lambda x: x**1.0)(0.0) == 1.0
+    assert grad(lambda x: x**1.5)(0.0) == 0.0
+
+
 def test_power_arg1():
     x = npr.randn() ** 2
     fun = lambda y: np.power(x, y)
