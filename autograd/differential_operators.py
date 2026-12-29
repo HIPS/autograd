@@ -13,7 +13,7 @@ import autograd.numpy as np
 from .builtins import tuple as atuple
 from .core import make_jvp as _make_jvp
 from .core import make_vjp as _make_vjp
-from .extend import defvjp_argnum, primitive, vspace
+from .extend import defjvp_argnums, defvjp_argnum, primitive, vspace
 from .wrap_util import unary_to_nary
 
 make_vjp = unary_to_nary(_make_vjp)
@@ -231,12 +231,19 @@ def checkpoint(fun):
     """Returns a checkpointed version of `fun`, where intermediate values
     computed during the forward pass of `fun` are discarded and then recomputed
     for the backward pass. Useful to save memory, effectively trading off time
-    and memory. See e.g. arxiv.org/abs/1604.06174.
+    and memory. Supports forward-mode and mixed-mode differentiation as well;
+    forward-mode differentiation recomputes `fun` to evaluate its tangent.
+    In either mode, `fun` must be safe to recompute.
+    See e.g. arxiv.org/abs/1604.06174.
     """
 
     def wrapped_grad(argnum, ans, args, kwargs):
         return make_vjp(fun, argnum)(*args, **kwargs)[0]
 
+    def wrapped_jvp(argnums, tangents, ans, args, kwargs):
+        return make_jvp(fun, argnums)(*args, **kwargs)(tuple(tangents))[1]
+
     wrapped = primitive(fun)
     defvjp_argnum(wrapped, wrapped_grad)
+    defjvp_argnums(wrapped, wrapped_jvp)
     return wrapped
