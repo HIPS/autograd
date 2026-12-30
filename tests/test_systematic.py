@@ -260,6 +260,15 @@ def test_moveaxis():
 
 def test_repeat():
     combo_check(np.repeat, [0])([R(2, 3, 4), R(3, 1)], repeats=[0, 1, 2], axis=[None, 0, 1])
+    # Square, so that summing over the wrong axis does not change the shape.
+    combo_check(np.repeat, [0])([R(3, 3), R(3, 1)], repeats=[2], axis=[-1, -2])
+    combo_check(np.repeat, [0])([1.5], repeats=[2], axis=[None])
+
+
+def test_repeat_array_repeats():
+    combo_check(np.repeat, [0])([R(2, 3, 4)], repeats=[[1, 0, 2], np.array([3, 1, 1]), [2]], axis=[1, -2])
+    combo_check(np.repeat, [0])([R(2, 2)], repeats=[[1, 0, 2, 3]], axis=[None])
+    combo_check(np.repeat, [0])([R(3, 1)], repeats=[[2]], axis=[1])
 
 
 def test_diff():
