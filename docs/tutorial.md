@@ -319,8 +319,8 @@ def wave(z):
 
 
 t = 0.4
-d_real = grad(lambda t: np.real(wave(t)))(t)
-d_imag = grad(lambda t: np.imag(wave(t)))(t)
+d_real = grad(lambda s: np.real(wave(s)))(t)
+d_imag = grad(lambda s: np.imag(wave(s)))(t)
 d_wave = d_real + 1j * d_imag
 
 d_complex = holomorphic_grad(wave)(complex(t))
