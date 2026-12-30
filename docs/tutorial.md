@@ -294,7 +294,9 @@ def f(z):
     return u(x, y) + v(x, y) * 1j
 ```
 
-We define `grad` of `f` as
+`grad` requires a real scalar output. For a holomorphic scalar function with
+complex inputs, `holomorphic_grad` instead differentiates the real part of `f`
+according to the following convention:
 
 ```python
 def grad_f(z):
@@ -303,7 +305,28 @@ def grad_f(z):
 ```
 
 (The second argument of `grad` specifies which argument we're differentiating with respect to.)
-So we throw out v, the imaginary part of f, entirely.
+For a complex-valued function of a real variable, differentiate the real and
+imaginary parts separately. If the function has a holomorphic extension, you
+can also use `holomorphic_grad` with a complex input:
+
+```python
+import autograd.numpy as np
+from autograd import grad, holomorphic_grad
+
+
+def wave(z):
+    return np.exp(1j * z)
+
+
+t = 0.4
+d_real = grad(lambda s: np.real(wave(s)))(t)
+d_imag = grad(lambda s: np.imag(wave(s)))(t)
+d_wave = d_real + 1j * d_imag
+
+d_complex = holomorphic_grad(wave)(complex(t))
+```
+
+Both calculations give `1j * wave(t)` in this example.
 
 Our convention covers three important cases:
   * If `f` is holomorphic, we get the usual complex derivative
