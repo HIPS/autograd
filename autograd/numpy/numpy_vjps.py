@@ -345,17 +345,21 @@ defvjp(anp.gradient, grad_gradient)
 
 def grad_repeat(ans, x, repeats, axis=None):
     shape = anp.shape(x)
+    # If axis is none, np.repeat() repeats the flattened array.
+    in_shape = (int(onp.prod(shape)),) if axis is None else shape
+    ax = 0 if axis is None else axis % len(shape)
 
     def vjp(g):
-        if axis is None:  # If axis is none, np.repeat() repeats the flattened array.
-            expanded = anp.reshape(g, (anp.prod(shape),) + (repeats,))
-            return anp.reshape(anp.sum(expanded, axis=1, keepdims=False), shape)
-        else:
-            if shape[axis] == 1:  # For this common case, the logic is simple.
-                return anp.sum(g, axis=axis, keepdims=True)
-            else:
-                expanded = anp.reshape(g, shape[0 : axis + 1] + (repeats,) + shape[axis + 1 :])
-                return anp.sum(expanded, axis=axis + 1, keepdims=False)
+        if in_shape[ax] == 1:  # For this common case, the logic is simple.
+            summed = anp.sum(g, axis=ax, keepdims=True)
+        elif onp.size(repeats) == 1:
+            n = int(onp.reshape(repeats, ()))
+            expanded = anp.reshape(g, in_shape[: ax + 1] + (n,) + in_shape[ax + 1 :])
+            summed = anp.sum(expanded, axis=ax + 1, keepdims=False)
+        else:  # Every element has its own number of repeats.
+            parts = anp.split(g, onp.cumsum(repeats)[:-1], axis=ax)
+            summed = anp.concatenate([anp.sum(part, axis=ax, keepdims=True) for part in parts], axis=ax)
+        return anp.reshape(summed, shape)
 
     return vjp
 
