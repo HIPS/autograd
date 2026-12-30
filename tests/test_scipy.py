@@ -1,6 +1,7 @@
 from functools import partial
 
 import numpy as npo
+import pytest
 
 try:
     import scipy
@@ -342,6 +343,11 @@ else:
 
     def test_polygamma():
         combo_check(special.polygamma, [1])([0], R(4) ** 2 + 1.3)
+
+    @pytest.mark.parametrize("fun", [special.polygamma, special.jn, special.yn, special.iv, special.ive])
+    def test_order_broadcasting(fun):
+        # The order has more dimensions than x, so the gradient has to be summed over them.
+        combo_check(fun, [1])([np.array([[1], [2], [3]])], [1.7, R(4) ** 2 + 1.3, R(1, 4) ** 2 + 1.3])
 
     def test_jn():
         combo_check(special.jn, [1])([2], R(4) ** 2 + 1.3)
