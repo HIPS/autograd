@@ -4,7 +4,7 @@ import pytest
 
 import autograd.numpy as np
 import autograd.numpy.random as npr
-from autograd import grad, tuple
+from autograd import grad, make_jvp, tuple
 from autograd.test_util import check_grads
 
 npr.seed(1)
@@ -249,6 +249,22 @@ def test_vector_norm_ord_zero_entry(ord):
 
     # Order 1 because the second derivative at zero is infinite for ord < 2
     check_grads(fun, modes=["fwd", "rev"], order=1)(np.array([0.0, -2.0, 1.0]))
+
+
+@pytest.mark.parametrize("ord", [None, 1.5, 2, 3, np.inf])
+def test_vector_norm_ord_zero_vector(ord):
+    # Not differentiable at zero. Use the subgradient 0, like np.abs.
+    def fun(x):
+        return np.linalg.norm(x, ord=ord, axis=1)
+
+    x = np.array([[0.0, 0.0], [3.0, 0.0]])
+    assert np.array_equal(grad(lambda x: np.sum(fun(x)))(x), [[0.0, 0.0], [1.0, 0.0]])
+    assert np.array_equal(make_jvp(fun)(x)(np.ones_like(x))[1], [0.0, 1.0])
+
+
+@pytest.mark.parametrize("ord", [None, "fro"])
+def test_matrix_norm_zero_matrix(ord):
+    assert np.array_equal(grad(lambda x: np.linalg.norm(x, ord=ord))(np.zeros((2, 3))), np.zeros((2, 3)))
 
 
 def test_vector_norm_inf_ties():
