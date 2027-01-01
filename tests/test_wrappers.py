@@ -19,6 +19,7 @@ from autograd import (
     tensor_jacobian_product,
     value_and_grad,
 )
+from autograd.builtins import tuple as ag_tuple
 from autograd.test_util import check_equivalent, check_grads  # , nd
 from autograd.tracer import isbox
 
@@ -322,6 +323,39 @@ def test_custom_where():
     # check with no x and y
     result_no_xy = np.where(condition)
     assert np.all(result_no_xy == np.array([0, 2]))  # indices of True values
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_checkpoint_forward_and_mixed_modes(nested):
+    fun = lambda x: np.sin(x) * x
+    wrapped = checkpoint(checkpoint(fun)) if nested else checkpoint(fun)
+    x, tangent = 0.7, -0.3
+    value, jvp = make_jvp(wrapped)(x)(tangent)
+    check_equivalent(value, fun(x))
+    check_equivalent(jvp, (np.sin(x) + x * np.cos(x)) * tangent)
+    check_equivalent(
+        make_jvp(grad(wrapped))(x)(tangent)[1],
+        (2 * np.cos(x) - x * np.sin(x)) * tangent,
+    )
+    check_grads(wrapped, order=3)(x)
+
+
+@pytest.mark.parametrize("argnum", [0, 1, (0, 1)])
+def test_checkpoint_forward_multiple_arguments(argnum):
+    def fun(x, y, scale=1.0):
+        return np.sin(x * y) + scale * x**2
+
+    x = np.array([0.3, -0.7])
+    y = np.array([1.2, 0.8])
+    check_grads(checkpoint(fun), argnum)(x, y, scale=1.3)
+
+
+def test_checkpoint_forward_containers():
+    def fun(values):
+        return ag_tuple((values["x"] ** 2, np.sin(values["y"])))
+
+    values = {"x": 0.7, "y": np.array([0.2, -0.4])}
+    check_grads(checkpoint(fun))(values)
 
 
 def checkpoint_memory():
