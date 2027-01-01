@@ -90,6 +90,23 @@ def grad_solve(argnum, ans, a, b):
 defvjp(solve, partial(grad_solve, 0), partial(grad_solve, 1))
 
 
+def _nonzero(ans):
+    """Replace zeros by ones. A norm is zero only for a zero vector, and dividing by one then gives a zero gradient."""
+    return anp.where(ans == 0, 1.0, ans)
+
+
+def _vector_norm_grad(ans, x, ord, axis):
+    """Derivative of the vector norm of order ``ord`` with respect to ``x``. ``ans`` keeps the reduced axis."""
+    abs_x = anp.abs(x)
+    phase = anp.conj(x) / anp.where(abs_x == 0, 1.0, abs_x)
+    if ord == anp.inf:
+        # Share the gradient between tied entries, like max does.
+        largest = abs_x == ans
+        return phase * largest / anp.sum(largest, axis=axis, keepdims=True)
+    # see https://en.wikipedia.org/wiki/Norm_(mathematics)#p-norm
+    return phase * (abs_x / _nonzero(ans)) ** (ord - 1)
+
+
 def norm_vjp(ans, x, ord=None, axis=None, keepdims=False, **kwargs):
     def check_implemented():
         matrix_norm = (x.ndim == 2 and axis is None) or isinstance(axis, tuple)
@@ -127,7 +144,7 @@ def norm_vjp(ans, x, ord=None, axis=None, keepdims=False, **kwargs):
 
     def vjp(g):
         if ord in (None, 2, "fro"):
-            return expand(g / ans) * anp.conj(x)
+            return expand(g / _nonzero(ans)) * anp.conj(x)
         elif ord == "nuc":
             x_rolled = roll(x)
             u, _s, vt = svd(x_rolled, full_matrices=False)
@@ -137,8 +154,7 @@ def norm_vjp(ans, x, ord=None, axis=None, keepdims=False, **kwargs):
             g = expand(g)
             return g * anp.conj(uvt)
         else:
-            # see https://en.wikipedia.org/wiki/Norm_(mathematics)#p-norm
-            return expand(g / ans ** (ord - 1)) * anp.conj(x) * anp.abs(x) ** (ord - 2)
+            return expand(g) * _vector_norm_grad(expand(ans), x, ord, axis)
 
     return vjp
 
@@ -173,7 +189,7 @@ def norm_jvp(g, ans, x, ord=None, axis=None, keepdims=False, **kwargs):
 
     check_implemented()
     if ord in (None, 2, "fro"):
-        return contract(g * anp.conj(x)) / ans
+        return contract(g * anp.conj(x)) / _nonzero(ans)
     elif ord == "nuc":
         x_rolled = roll(x)
         u, _s, vt = svd(x_rolled, full_matrices=False)
@@ -182,8 +198,8 @@ def norm_jvp(g, ans, x, ord=None, axis=None, keepdims=False, **kwargs):
         uvt = unroll(uvt_rolled)
         return contract(g * anp.conj(uvt))
     else:
-        # see https://en.wikipedia.org/wiki/Norm_(mathematics)#p-norm
-        return contract(g * anp.conj(x) * anp.abs(x) ** (ord - 2)) / ans ** (ord - 1)
+        ans = ans if axis is None or keepdims else anp.expand_dims(ans, axis)
+        return contract(g * _vector_norm_grad(ans, x, ord, axis))
 
 
 defjvp(_primitive_norm, norm_jvp)
