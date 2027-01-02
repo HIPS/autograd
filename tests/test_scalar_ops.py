@@ -143,6 +143,29 @@ def test_power_arg0():
     assert grad(grad(fun))(0.0) == 0.0
 
 
+def test_power_zero_base():
+    # A zero base with a fractional exponent must not turn a downstream zero
+    # gradient into nan (c.f. #581), and the linear case keeps its gradient.
+    assert grad(lambda x: x * x**0.5)(0.0) == 0.0
+    assert grad(lambda x: x**1.0)(0.0) == 1.0
+    assert grad(lambda x: x**1.5)(0.0) == 0.0
+
+    # A nonzero cotangent still has the singular derivative at a zero base.
+    with np.errstate(divide="ignore"):
+        assert np.isposinf(grad(lambda x: x**0.5)(0.0))
+
+    # Changing the exponent at zero must not alter higher derivatives of polynomials.
+    assert grad(grad(lambda x: x**2))(0.0) == 2.0
+    assert grad(grad(lambda x: x**3))(0.0) == 0.0
+
+    # The zero-cotangent guard must preserve array dtypes and other elements.
+    for dtype in (np.float16, np.float32):
+        x = np.array([0.0, 4.0], dtype=dtype)
+        result = grad(lambda x: np.sum(x * x**0.5))(x)
+        assert result.dtype == x.dtype
+        assert np.allclose(result, [0.0, 3.0])
+
+
 def test_power_arg1():
     x = npr.randn() ** 2
     fun = lambda y: np.power(x, y)

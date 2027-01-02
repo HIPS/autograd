@@ -138,7 +138,15 @@ defvjp(
 )
 defvjp(
     anp.power,
-    lambda ans, x, y: unbroadcast_f(x, lambda g: g * y * x ** anp.where(y, y - 1, 1.0)),
+    # Avoid 0 * inf only when a zero cotangent meets a singular zero base.
+    lambda ans, x, y: unbroadcast_f(
+        x,
+        lambda g: (
+            g
+            * y
+            * anp.where((x == 0) & (g == 0) & (anp.real(y) < 1) & (y != 0), 1, x) ** anp.where(y, y - 1, 1.0)
+        ),
+    ),
     lambda ans, x, y: unbroadcast_f(y, lambda g: g * anp.log(replace_zero(x, 1.0)) * ans),
 )
 defvjp(
