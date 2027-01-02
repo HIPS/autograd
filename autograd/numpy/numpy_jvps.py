@@ -4,6 +4,7 @@ from ..util import func
 from . import numpy_wrapper as anp
 from .numpy_boxes import ArrayBox
 from .numpy_vjps import (
+    angle_grad,
     balanced_eq,
     dot_adjoint_0,
     dot_adjoint_1,
@@ -142,7 +143,7 @@ defjvp(anp.imag, lambda g, ans, x: match_complex(ans, -1j * g))
 np_conj_jvp = lambda g, ans, x: anp.conj(g)
 defjvp(anp.conj, np_conj_jvp)
 defjvp(anp.conjugate, np_conj_jvp)
-defjvp(anp.angle, lambda g, ans, x: match_complex(ans, g * anp.conj(x * 1j) / anp.abs(x) ** 2))
+defjvp(anp.angle, lambda g, ans, x, deg=False: angle_grad(ans, g, x, deg))
 defjvp(
     anp.where,
     None,
